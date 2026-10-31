@@ -1,0 +1,69 @@
+import { randomUUID } from 'node:crypto';
+import cors from 'cors';
+import express, { Express, Request, Response, NextFunction } from 'express';
+import helmet from 'helmet';
+import { env } from './config/env';
+import { errorHandler } from './middleware/error-handler';
+import { notFoundHandler } from './middleware/not-found';
+import { healthRouter } from './routes/health.routes';
+import { logger } from './utils/logger';
+
+export const app: Express = express();
+
+// Security headers
+app.use(helmet());
+
+// CORS configuration restricted to exact allowed frontend origin
+app.use(
+  cors({
+    origin: env.FRONTEND_ORIGIN,
+    credentials: true,
+  })
+);
+
+// Body parsing with 100 KB payload limit
+app.use(express.json({ limit: '100kb' }));
+
+// Structured request logging middleware
+app.use((req: Request, res: Response, next: NextFunction) => {
+  const requestId = randomUUID();
+  res.setHeader('X-Request-Id', requestId);
+  (req as unknown as { id?: string }).id = requestId;
+
+  const startNs = process.hrtime.bigint();
+  let logged = false;
+
+  const logResponse = () => {
+    if (logged) return;
+    logged = true;
+
+    const elapsedNs = process.hrtime.bigint() - startNs;
+    const durationMs = Number(elapsedNs) / 1_000_000;
+
+    // Structured logging: avoid bodies, auth headers, cookies, sensitive query params
+    logger.info(
+      {
+        requestId,
+        method: req.method,
+        path: req.path,
+        statusCode: res.statusCode,
+        durationMs: Math.round(durationMs * 100) / 100,
+      },
+      'HTTP request completed'
+    );
+  };
+
+  res.on('finish', logResponse);
+  res.on('close', logResponse);
+
+  next();
+});
+
+// API routes
+app.use('/api', healthRouter);
+
+// 404 handler for unknown routes
+app.use(notFoundHandler);
+
+// Centralized error handler
+app.use(errorHandler);
