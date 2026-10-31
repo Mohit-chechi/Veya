@@ -1,15 +1,21 @@
-# Personal AI Call Receptionist — Backend (Checkpoint 1)
+# CallSathi — Backend
 
-This repository contains the backend service for the Personal AI Call Receptionist college project. Checkpoint 1 establishes the production-ready backend foundation, environment validation, structured logging, centralized error handling, and health monitoring.
+CallSathi is a personal AI call assistant. Eventually, a caller will speak directly with an AI receptionist, while the owner can review transcripts, audio recordings, and summaries in a web dashboard.
+
+Development progresses in small, testable checkpoints.
+
+- **V1C1 (Current Checkpoint):** Gemini SDK and Configuration.
+- **V1C2 (Next Checkpoint):** Live AI Connection (bidirectional streaming session).
 
 ---
 
 ## Architecture & Tech Stack
 
 - **Runtime:** Node.js 22+
-- **Language:** TypeScript (strict mode enabled)
+- **Language:** TypeScript (strict mode enabled, CommonJS output)
 - **Framework:** Express
-- **Configuration & Validation:** Zod & dotenv
+- **AI SDK:** Official Google Gen AI SDK (`@google/genai`)
+- **Configuration & Validation:** Zod & dotenv (with deferred lazy validation for AI configuration)
 - **Security:** Helmet & strict CORS
 - **Logging:** Pino (structured JSON logging)
 - **Development Tooling:** tsx (TypeScript execute & watch)
@@ -22,12 +28,16 @@ This repository contains the backend service for the Personal AI Call Receptioni
 backend/
 ├── src/
 │   ├── config/
-│   │   └── env.ts               # Zod-validated environment schema & safe error reporting
+│   │   ├── ai.ts                # Lazy Gemini configuration retrieval & validation
+│   │   └── env.ts               # Startup environment schema & safe error reporting
 │   ├── middleware/
 │   │   ├── error-handler.ts     # Centralized HTTP error handler (400, 413, 500)
 │   │   └── not-found.ts         # 404 handler for unknown routes
 │   ├── routes/
 │   │   └── health.routes.ts     # Health verification endpoint
+│   ├── services/
+│   │   └── ai/
+│   │       └── gemini-client.ts # Reusable Gemini SDK client factory (createGeminiClient)
 │   ├── utils/
 │   │   └── logger.ts            # Structured Pino logger instance
 │   ├── app.ts                   # Express app configuration & middleware pipeline
@@ -46,7 +56,7 @@ backend/
 - **Node.js:** version `22.0.0` or higher
 - **npm:** version `10.0.0` or higher
 
-Check your installed versions:
+Verify your installed versions:
 ```bash
 node -v
 npm -v
@@ -76,16 +86,58 @@ npm -v
 
 ## Environment Variables
 
-Configuration is loaded from `.env` and strictly validated at process startup using Zod:
+Configuration is loaded from `.env`:
 
-| Variable | Type | Allowed Values / Format | Default | Description |
-| :--- | :--- | :--- | :--- | :--- |
-| `NODE_ENV` | String | `development`, `test`, `production` | `development` | Runtime environment mode |
-| `PORT` | Integer | `1` – `65535` | `4000` | Port for the HTTP server to listen on |
-| `FRONTEND_ORIGIN` | URL | Valid `http://` or `https://` origin | `http://localhost:5173` | Allowed browser origin for CORS |
-| `LOG_LEVEL` | String | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` | Minimum log level for Pino |
+| Variable | Required at Startup | Type | Allowed Values / Format | Default | Description |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| `NODE_ENV` | Yes | String | `development`, `test`, `production` | `development` | Runtime environment mode |
+| `PORT` | Yes | Integer | `1` – `65535` | `4000` | Port for the HTTP server to listen on |
+| `FRONTEND_ORIGIN` | Yes | URL | Valid `http://` or `https://` origin | `http://localhost:5173` | Allowed browser origin for CORS |
+| `LOG_LEVEL` | Yes | String | `fatal`, `error`, `warn`, `info`, `debug`, `trace`, `silent` | `info` | Minimum log level for Pino |
+| `GEMINI_API_KEY` | When AI invoked | String | Non-empty string | *None* | Secret API key from Google AI Studio |
+| `GEMINI_LIVE_MODEL` | When AI invoked | String | Non-empty model name | *None* | Voice-capable Live model identifier |
 
-*Note: If any configuration variable is invalid (for instance, an out-of-range port), the process halts immediately with a clear error without leaking sensitive environment values.*
+*Note: Core server variables are validated when the Express server starts. AI variables are validated lazily when `getGeminiConfig()` or `createGeminiClient()` is invoked.*
+
+---
+
+## Gemini SDK & Configuration (V1C1)
+
+### 1. Obtaining a Gemini API Key
+Generate an API key in Google AI Studio:
+- [Google AI Studio API Keys](https://aistudio.google.com/app/apikey)
+
+### 2. Required `.env` Variables
+Add your credentials to `backend/.env` (which is git-ignored and never committed):
+```env
+GEMINI_API_KEY=your_actual_api_key_here
+GEMINI_LIVE_MODEL=gemini-2.0-flash-exp
+```
+
+### 3. Selecting a Supported Live Model
+For real-time bidirectional voice streaming, use a model that supports the Multimodal Live API. Examples:
+- `gemini-2.0-flash-exp`: Standard experimental multimodal Live API endpoint.
+- `gemini-2.0-flash`: General flash model endpoint.
+
+*Check your account's model list and regional availability in Google AI Studio.*
+
+### 4. Why the Health Endpoint Works Without Gemini Credentials
+Validation for Gemini settings is intentionally **lazy**: `getGeminiConfig()` and `createGeminiClient()` only validate `GEMINI_API_KEY` and `GEMINI_LIVE_MODEL` when called. Merely booting the HTTP server or hitting `/api/health` does not require Gemini credentials.
+
+### 5. Client Factory Usage
+In V1C2, the Live connection service will consume the factory:
+```typescript
+import { createGeminiClient } from './services/ai/gemini-client';
+
+const { client, model } = createGeminiClient();
+// client: GoogleGenAI SDK client instance
+// model: validated model string (e.g. 'gemini-2.0-flash-exp')
+```
+
+### Documentation References
+- [Google Gen AI SDK for JavaScript / TypeScript (GitHub)](https://github.com/googleapis/js-genai)
+- [Gemini Multimodal Live API Documentation](https://ai.google.dev/gemini-api/docs/multimodal-live)
+- [Gemini API Models Overview](https://ai.google.dev/models/gemini)
 
 ---
 
@@ -125,8 +177,6 @@ Host: localhost:4000
 }
 ```
 
-*Note: This endpoint strictly confirms process availability; it does not claim database or AI connectivity at this stage.*
-
 ---
 
 ## Error Handling Standards
@@ -153,15 +203,16 @@ Standard error codes:
 
 ## Security & Privacy Considerations
 
-- **CORS vs Authentication:** The CORS header restricts which browser origin is allowed to interact with the API, preventing unauthorized cross-origin requests from external web pages. However, **CORS is not an authentication or authorization layer**. Checkpoint 1 does not yet store or expose private user data. Proper session or token authentication will be introduced in subsequent milestones.
+- **CORS vs Authentication:** The CORS header restricts which browser origin is allowed to interact with the API, preventing unauthorized cross-origin requests from external web pages. **CORS is not an authentication or authorization layer**.
+- **Credentials Protection:** `GEMINI_API_KEY` must remain strictly local in `.env`. Error messages from `getGeminiConfig()` never leak key values.
 - **Request ID Tracking:** Every incoming request receives a unique UUID in `X-Request-Id`, attached to both response headers and internal structured logs.
 - **Data Protection:** The logging layer explicitly avoids logging request bodies, authorization headers, cookies, and sensitive query strings.
 
 ---
 
-## Next Milestone: Checkpoint 2 (Live AI Connection)
+## Next Milestone: V1C2 (Live AI Connection)
 
 The subsequent phase will integrate:
-1. Live bidirectional audio and streaming connectivity (WebRTC / WebSocket).
-2. Integration with conversational AI models for real-time speech responses.
+1. Live bidirectional audio and streaming connectivity (WebSocket to Gemini Live API).
+2. Audio stream capture and real-time audio playback handling.
 3. Call session lifecycle management and conversation state tracking.
