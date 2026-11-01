@@ -3,4 +3,6 @@ dist/
 .env
 *.log
 logs/
+tmp/
+local-reference-audio/
 .DS_Store

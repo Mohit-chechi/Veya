@@ -1,6 +1,8 @@
 export type GeminiConfig = {
   apiKey: string;
   model: string;
+  /** Optional prebuilt voice identifier for speech synthesis (e.g. 'Puck', 'Kore', 'Aoede'). */
+  voice?: string;
 };
 
 /**
@@ -15,9 +17,11 @@ export type GeminiConfig = {
 export function getGeminiConfig(): GeminiConfig {
   const rawApiKey = process.env.GEMINI_API_KEY;
   const rawModel = process.env.GEMINI_LIVE_MODEL;
+  const rawVoice = process.env.GEMINI_VOICE;
 
   const apiKey = rawApiKey ? rawApiKey.trim() : '';
   const model = rawModel ? rawModel.trim() : '';
+  const voice = rawVoice && rawVoice.trim() ? rawVoice.trim() : undefined;
 
   const missingSettings: string[] = [];
 
@@ -39,5 +43,6 @@ export function getGeminiConfig(): GeminiConfig {
   return {
     apiKey,
     model,
+    ...(voice ? { voice } : {}),
   };
 }

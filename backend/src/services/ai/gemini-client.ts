@@ -4,6 +4,7 @@ import { getGeminiConfig } from '../../config/ai';
 export interface GeminiClientInstance {
   client: GoogleGenAI;
   model: string;
+  voice?: string;
 }
 
 /**
@@ -25,5 +26,6 @@ export function createGeminiClient(): GeminiClientInstance {
   return {
     client,
     model: config.model,
+    ...(config.voice ? { voice: config.voice } : {}),
   };
 }
