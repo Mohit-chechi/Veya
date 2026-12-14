@@ -6,7 +6,10 @@ import { env } from './config/env';
 import { errorHandler } from './middleware/error-handler';
 import { notFoundHandler } from './middleware/not-found';
 import { healthRouter } from './routes/health.routes';
+import { callsRouter } from './routes/calls.routes';
+import { settingsRouter } from './routes/settings.routes';
 import { logger } from './utils/logger';
+import { clinicRouter } from './routes/clinic/clinic.routes';
 
 export const app: Express = express();
 
@@ -61,6 +64,9 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 // API routes
 app.use('/api', healthRouter);
+app.use('/api/calls', callsRouter);
+app.use('/api/settings', settingsRouter);
+app.use('/api/clinic', clinicRouter);
 
 // 404 handler for unknown routes
 app.use(notFoundHandler);

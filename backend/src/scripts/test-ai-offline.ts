@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as fs from 'fs';
 import * as os from 'os';
 import {
+  END_CALL_TOOL_NAME,
   openGeminiLiveSession,
   LiveClientLike,
   SessionLike,
@@ -9,13 +10,15 @@ import {
 } from '../services/ai/gemini-live.service';
 import { createGreetingCollector } from '../services/ai/greeting-collector';
 import { savePcmChunksToWavFile } from '../utils/wav';
-import { LiveServerMessage } from '@google/genai';
+import { LiveSendToolResponseParameters, LiveServerMessage } from '@google/genai';
 import {
   sanitizeMessage,
   categorizeAiError,
   AiErrorCategory,
 } from '../utils/error-safety';
 import {
+  CONFIGURED_OWNER_CONTEXT,
+  buildConversationSystemInstruction,
   getActivePersona,
   getPersonaById,
   listPersonaPresets,
@@ -34,6 +37,7 @@ function assert(condition: boolean, msg: string): asserts condition {
 class FakeSession implements SessionLike {
   public isCloseCalled = false;
   public sentTurns: Array<{ turns?: unknown[]; turnComplete?: boolean }> = [];
+  public sentToolResponses: LiveSendToolResponseParameters[] = [];
   public setupComplete?: unknown = undefined;
 
   sendClientContent(params: { turns?: unknown[]; turnComplete?: boolean }): void {
@@ -41,6 +45,13 @@ class FakeSession implements SessionLike {
       throw new Error('WebSocket is already in CLOSING or CLOSED state.');
     }
     this.sentTurns.push(params);
+  }
+
+  sendToolResponse(params: LiveSendToolResponseParameters): void {
+    if (this.isCloseCalled) {
+      throw new Error('WebSocket is already in CLOSING or CLOSED state.');
+    }
+    this.sentToolResponses.push(params);
   }
 
   close(): void {
@@ -67,6 +78,7 @@ class FakeClient implements LiveClientLike {
   public rejectOnConnect: Error | null = null;
   public closeBeforeSetup: { code: number; reason: string } | null = null;
   public manualConnectPromise = false;
+  public lastConnectConfig: unknown = null;
 
   public live = {
     connect: async (params: {
@@ -80,6 +92,7 @@ class FakeClient implements LiveClientLike {
       };
     }): Promise<SessionLike> => {
       this.lastCallbacks = params.callbacks;
+      this.lastConnectConfig = params.config;
       const fakeSession = new FakeSession();
       this.activeFakeSession = fakeSession;
 
@@ -643,7 +656,71 @@ async function runAllTests(): Promise<void> {
     console.log('   Passed.');
   }
 
-  console.log('\nAll 13 offline AI lifecycle & failure handling tests passed successfully!\n');
+  // Test 14: Receptionist guardrails, end_call tool declaration & sendToolResponse
+  console.log('14. Verifying receptionist guardrails and end_call Live tool configuration...');
+  {
+    const active = getActivePersona();
+    assert(active.systemInstruction.includes('2+2'), 'Must explicitly disallow unrelated math trivia');
+    assert(active.systemInstruction.includes('Taj Mahal'), 'Must explicitly disallow unrelated general knowledge trivia');
+    assert(active.systemInstruction.includes(CONFIGURED_OWNER_CONTEXT), 'Must ground owner facts');
+
+    const greetingClient = new FakeClient();
+    const greetingHandle = await openGeminiLiveSession({
+      client: greetingClient,
+      closeTimeoutMs: 100,
+    });
+    const greetingCfg = greetingClient.lastConnectConfig as { tools?: unknown };
+    assert(!greetingCfg.tools, 'Diagnostic greeting sessions must omit live end_call tools');
+    const closePromise1 = greetingHandle.close();
+    greetingClient.emitClose(1000);
+    await closePromise1;
+
+    const convClient = new FakeClient();
+    const convHandle = await openGeminiLiveSession({
+      client: convClient,
+      enableTranscription: true,
+      enableEndCallTool: true,
+      closeTimeoutMs: 100,
+    });
+    const convCfg = convClient.lastConnectConfig as {
+      tools?: Array<{ functionDeclarations?: Array<{ name?: string }> }>;
+      systemInstruction?: { parts?: Array<{ text?: string }> };
+    };
+    const declNames = convCfg.tools?.[0]?.functionDeclarations?.map((d) => d.name) ?? [];
+    assert(declNames.includes(END_CALL_TOOL_NAME), 'Conversation session must register end_call tool');
+    const sysText = convCfg.systemInstruction?.parts?.[0]?.text || '';
+    assert(sysText.includes('Aur kuch batana hai'), 'Conversation system instruction must include confirmed end-call prompt');
+    assert(sysText.includes('Language Lock (Default Anti-Flip)'), 'Conversation system instruction must lock Hinglish language consistency by default');
+
+    const strictText = buildConversationSystemInstruction(active, {
+      enableEndCallTool: true,
+      ownerSettings: { languageMode: 'strict_hindi_hinglish', ownerName: 'Rahul' },
+    });
+    assert(strictText.includes('Language Lock (Strict)'), 'Strict Hindi/Hinglish lock rule must be applied when configured');
+    assert(strictText.includes('Owner name: Rahul'), 'Configured owner name must appear in live instruction');
+
+    convHandle.sendToolResponse({
+      functionResponses: [{ id: 'tc-1', name: END_CALL_TOOL_NAME, response: { accepted: true } }],
+    });
+    assert(convClient.activeFakeSession!.sentToolResponses.length === 1, 'sendToolResponse must forward to session');
+
+    const closePromise2 = convHandle.close();
+    convClient.emitClose(1000);
+    await closePromise2;
+
+    let threwAfterClose = false;
+    try {
+      convHandle.sendToolResponse({
+        functionResponses: [{ id: 'tc-2', name: END_CALL_TOOL_NAME, response: { accepted: false } }],
+      });
+    } catch {
+      threwAfterClose = true;
+    }
+    assert(threwAfterClose, 'sendToolResponse must reject on closed handle');
+    console.log('   Passed.');
+  }
+
+  console.log('\nAll 14 offline AI lifecycle & failure handling tests passed successfully!\n');
 }
 
 // Ensure process exits with code 1 on failure

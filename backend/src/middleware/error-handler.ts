@@ -26,7 +26,7 @@ export const errorHandler = (
     err.type === 'entity.parse.failed' ||
     (err instanceof SyntaxError && (err.status === 400 || err.statusCode === 400) && 'body' in err)
   ) {
-    logger.warn({ requestId, err: err.message }, 'Malformed JSON received');
+    logger.warn({ requestId, code: 'INVALID_JSON' }, 'Malformed JSON received');
     res.status(400).json({
       success: false,
       error: {
@@ -56,11 +56,7 @@ export const errorHandler = (
   logger.error(
     {
       requestId,
-      err: {
-        name: err.name,
-        message: err.message,
-        stack: err.stack,
-      },
+      err: { name: err.name },
       method: req.method,
       path: req.path,
     },

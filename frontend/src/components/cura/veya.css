@@ -1,0 +1,225 @@
+:root {
+    --background: #f5f5f4; --foreground: #151515; --navy: #151515;
+    --primary: #151515; --teal: #151515; --ring: #6c6c6c;
+    --muted: #eeeeec; --muted-foreground: #575755; --secondary: #eeeeec;
+    --accent: #e9e9e7; --soft-teal: #eeeeec; --sand: #f4f4f2;
+    --border: #dededd; --input: #d6d6d4; --veya-black: #0b0b0c;
+    --font-app-sans: 'Inter', 'Segoe UI', Arial, sans-serif;
+}
+.btn.primary:hover { background: #373737; }
+.btn.outline { border-color: #d2d2d0; }
+.btn.outline:hover, .icon-button:hover { background: #ededeb; }
+.patient-frame p, .staff-frame p, .patient-frame .eyebrow, .staff-frame .eyebrow { color: #565655; }
+.veya-skip { position: absolute; inset: 8px auto auto 8px; z-index: 100; background: white; color: black; padding: 10px; transform: translateY(-150%); }
+.veya-skip:focus { transform: none; }
+.veya-navbar { border-bottom: 1px solid #dededd; }
+.veya-navbar .patient-header-inner { max-width: 1380px; }
+.cura-brand { gap: 9px; font-size: 29px; line-height: 1; letter-spacing: -.08em; font-weight: 750; }
+.brand-period { color: #777; }
+.brand-mark.veya-mark { position: relative; width: 30px; height: 30px; border-radius: 0; background: none; color: currentColor; }
+.veya-mark i { position: absolute; top: 5px; height: 22px; width: 6px; background: currentColor; transform: skewX(26deg); left: 7px; }
+.veya-mark i + i { transform: skewX(-26deg); left: 18px; height: 17px; }
+.veya-account { display: inline-flex; gap: 7px; align-items: center; color: inherit; font-size: 13px; font-weight: 550; min-height: 44px; }
+.veya-navbar .patient-nav a[aria-current='page'] { text-decoration: underline; text-underline-offset: 6px; }
+.veya-navbar .header-book { border-radius: 4px; }
+.veya-home-frame .veya-navbar, .veya-assistant-frame .veya-navbar { background: #0b0b0c; color: #f5f5f5; border-color: #252526; }
+.veya-home-frame :is(.veya-navbar,.veya-footer) .cura-brand, .veya-assistant-frame .veya-navbar .cura-brand { color: #fff; }
+.veya-home-frame .veya-navbar .patient-nav a, .veya-assistant-frame .veya-navbar .patient-nav a { color: #d7d7da; }
+.veya-home-frame .veya-navbar .header-book, .veya-assistant-frame .veya-navbar .header-book { background: #f5f5f5; color: #111; }
+.veya-home-frame .veya-navbar .mobile-menu, .veya-assistant-frame .veya-navbar .mobile-menu { color: #ddd; }
+.veya-home-frame .veya-footer { background: #0b0b0c; color: #f2f2f2; border-top: 1px solid #28282a; }
+.veya-footer p, .veya-footer a, .veya-footer .footer-bottom { color: inherit; }
+.veya-footer p { opacity: .76; }
+.veya-home-frame .veya-footer .footer-bottom { border-color: #28282a; }
+.veya-home { background: var(--veya-black); color: #f4f4f3; }
+.veya-wrap { width: min(1280px, calc(100% - 96px)); margin-inline: auto; }
+.veya-home p { color: #b1b1b3; }
+.veya-index { font: 600 11px/1.5 var(--font-app-mono); letter-spacing: .13em; text-transform: uppercase; }
+.veya-hero { min-height: 625px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 28px; padding: 54px 0; }
+.veya-hero h1 { font-size: clamp(66px, 8.8vw, 138px); letter-spacing: -.09em; line-height: .84; font-weight: 680; margin: 25px 0 30px; }
+.veya-hero h1 span { color: #7d7d80; }
+.veya-hero-copy > p:not(.veya-index) { max-width: 405px; font-size: 17px; }
+.veya-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 27px; }
+.veya-home .btn { border-radius: 4px; }
+.veya-home .btn.primary { color: #111; background: #f4f4f3; }
+.veya-home .btn.primary:hover { background: #cfcfcd; }
+.veya-home .btn.outline { color: #ececec; background: transparent; border-color: #474749; }
+.veya-home .btn.outline:hover { background: #252525; }
+.veya-scroll { margin-top: 26px; display: inline-flex; align-items: center; gap: 10px; color: #b8b8b9; font-size: 12px; }
+.veya-hero-visual { position: relative; border: 1px solid #2c2c2e; background: #101011; overflow: hidden; }
+.veya-visual-caption { display: flex; align-items: center; gap: 9px; padding: 17px 20px; color: #e8e8e8; border-top: 1px solid #28282a; font-size: 13px; }
+.veya-visual-caption span { margin-left: auto; color: #aaa; }
+.veya-sculpture { position: relative; display: grid; place-items: center; overflow: hidden; isolation: isolate; aspect-ratio: 1.2; background: radial-gradient(ellipse at 50% 43%, #303033, #141415 45%, #101011 75%); }
+.sculpture-grid { position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 39px, #ffffff0a 40px), repeating-linear-gradient(0deg, transparent 0 39px, #ffffff0a 40px); mask-image: radial-gradient(ellipse, transparent 10%, black 78%); }
+.sculpture-shadow { position: absolute; width: 68%; height: 13%; top: 77%; border-radius: 50%; background: #000; filter: blur(21px); opacity: .75; }
+.sculpture-object { width: 60%; aspect-ratio: 1; position: relative; transform: rotate(-25deg) skewY(15deg); }
+.sculpture-object i { position: absolute; inset: 8%; border-radius: 46%; background: repeating-conic-gradient(from 8deg, #fff0 0deg 2deg, #0004 2.5deg 3.3deg), conic-gradient(from 37deg,#151515,#666,#e6e6e8,#5c5c60,#151515,#8b8b8e,#f5f5f5,#3d3d40,#151515); mask-image: radial-gradient(ellipse, transparent 0 33%, #000 34% 66%, transparent 67%); box-shadow: inset 0 0 20px #fff4; }
+.sculpture-object i:nth-child(2) { transform: translate(-12%, 10%) scale(.83) rotate(35deg); opacity: .67; }
+.sculpture-object i:nth-child(3) { transform: translate(15%, -11%) scale(.68) rotate(-35deg); opacity: .68; }
+.veya-sculpture[data-voice='listening'] .sculpture-object, .veya-sculpture[data-voice='speaking'] .sculpture-object { animation: veya-resonate 2.4s ease-in-out infinite alternate; }
+@keyframes veya-resonate { to { transform: rotate(-17deg) skewY(15deg) scale(1.09); } }
+.veya-demo, .veya-care, .veya-aftercare, .veya-practical, .veya-last { padding-block: 82px; }
+.veya-section-heading { display: grid; grid-template-columns: 1fr minmax(200px, .48fr); align-items: end; gap: 24px; margin-bottom: 30px; }
+.veya-section-heading h2,.veya-practical h2,.veya-last h2 { font-size: clamp(40px, 5vw, 76px); line-height: .99; letter-spacing: -.072em; font-weight: 650; }
+.veya-section-heading p { max-width: 355px; }
+.veya-demo-window { border: 1px solid #303032; border-radius: 8px; overflow: hidden; background: #121213; }
+.veya-demo-bar, .veya-demo-control { display: flex; justify-content: space-between; align-items: center; padding: 15px 22px; font-size: 13px; }
+.veya-demo-bar { border-bottom: 1px solid #29292a; }
+.veya-demo-bar > span:first-child { display: inline-flex; align-items: center; gap: 9px; }
+.veya-live-dot { width: 7px; height: 7px; border-radius: 50%; background: #ddd; }
+.veya-demo-content { display: grid; grid-template-columns: 1.25fr 1fr; min-height: 185px; }
+.veya-demo-message, .veya-demo-result { display: flex; align-items: center; gap: 16px; padding: clamp(20px,4vw,56px); }
+.veya-demo-message { border-right: 1px solid #29292a; }
+.veya-demo-message p { color: #f1f1f1; font-size: clamp(18px,2.35vw,34px); letter-spacing: -.04em; line-height: 1.27; }
+.veya-demo-message svg,.veya-demo-result svg { flex: none; }
+.veya-demo-result strong,.veya-demo-result span { display: block; }
+.veya-demo-result strong { font-size: clamp(18px,2vw,28px); }
+.veya-demo-result span { margin-top: 5px; color: #a9a9ab; }
+.veya-demo-control { border-top: 1px solid #29292a; gap: 8px; flex-wrap: wrap; justify-content: flex-start; }
+.veya-demo-control button { display: inline-flex; gap: 10px; padding: 8px 12px; border: 1px solid transparent; border-radius: 4px; }
+.veya-demo-control button[aria-pressed='true'] { background: #29292b; border-color: #444; }
+.veya-demo-control button span { color: #b4b4b7; font-family: var(--font-app-mono); }
+.veya-demo-control a { display: flex; align-items: center; gap: 8px; margin-left: auto; }
+.veya-light { background: #f5f5f3; color: #161616; }
+.veya-home .veya-light p { color: #555; }
+.veya-home .veya-light .btn.outline { color: #151515; border-color: #bdbdba; }
+.veya-home .veya-light .btn.outline:hover { background: #e7e7e4; }
+.veya-care > .btn { margin-top: 24px; }
+.veya-roster { border-top: 1px solid #d6d6d3; }
+.veya-doctor-card { display: grid; grid-template-columns: 64px minmax(0, 1fr) auto; align-items: center; gap: 19px; padding: 22px 0; border-bottom: 1px solid #d6d6d3; }
+.veya-doctor-card-copy h3 { font-size: 23px; line-height: 1.22; margin-block: 5px; }
+.veya-doctor-card-copy > span { display: block; margin-top: 7px; color: #555; font-size: 13px; }
+.veya-doctor-seal { display: grid; place-items: center; width: 64px; height: 64px; background: repeating-linear-gradient(-45deg,#202020 0 3px,#1b1b1b 3px 6px); color: #f4f4f3; font-size: 23px; letter-spacing: -.08em; }
+.veya-icon-link { display: grid; place-items: center; width: 44px; height: 44px; border: 1px solid #bdbdba; border-radius: 4px; }
+.veya-icon-link:hover { background: #e7e7e4; }
+.veya-aftercare-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0 30px; }
+.veya-aftercare-grid a { display: grid; grid-template-columns: auto 1fr auto; gap: 16px; align-items: start; border-top: 1px solid #2f2f30; padding: 24px 0; }
+.veya-aftercare-grid a:hover h3 { text-decoration: underline; text-underline-offset: 5px; }
+.veya-aftercare-grid p { margin-top: 5px; }
+.veya-practical { display: grid; grid-template-columns: 1fr 1fr; gap: 50px; }
+.veya-practical h2 { margin-bottom: 20px; }
+.veya-practical p { display: flex; gap: 8px; align-items: center; margin-block: 9px; }
+.veya-practical svg { flex: none; }
+.veya-practical .btn { margin-top: 12px; }
+.veya-faq details { border-bottom: 1px solid #d6d6d3; padding: 15px 0; }
+.veya-faq summary { cursor: pointer; font-weight: 600; }
+.veya-last { display: flex; justify-content: space-between; gap: 15px; align-items: center; }
+.veya-last .veya-actions { margin: 0; }
+.veya-directory input { max-width: 480px; margin-bottom: 23px; }
+.veya-directory > .btn { margin-top: 24px; }
+.veya-profile-grid { display: grid; grid-template-columns: minmax(0,1.7fr) minmax(240px,1fr); gap: 46px; margin-top: 30px; }
+.veya-profile-main .veya-doctor-seal { width: 106px; height: 106px; font-size: 31px; margin-bottom: 19px; }
+.veya-profile-main h1 { margin-top: 7px; }
+.veya-profile-facts { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-block: 20px; font-size: 13px; }
+.veya-profile-main section { border-top: 1px solid var(--border); padding: 18px 0; }
+.veya-profile-main section h2 { margin-bottom: 10px; }
+.veya-profile-main li { display: flex; gap: 10px; align-items: center; margin: 9px 0; }
+.veya-profile-book { border: 1px solid var(--border); padding: 25px; background: white; align-self: start; }
+.veya-profile-book dl > div { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.veya-profile-book dd { color: #555; font-size: 14px; margin-top: 5px; }
+.veya-profile-book p { display: flex; gap: 6px; align-items: center; margin-top: 16px; }
+.veya-account-summary { display: flex; gap: 15px; flex-wrap: wrap; align-items: center; margin-bottom: 20px; }
+.veya-account-summary .btn { margin-left: auto; }
+.staff-sidebar { background: #111; color: #f4f4f4; border-color: #242424; }
+.staff-sidebar :is(.cura-brand,.staff-nav,.sidebar-bottom strong,.sidebar-bottom span,.icon-button) { color: #f4f4f4; }
+.staff-sidebar .staff-nav:hover, .staff-sidebar .staff-nav.active { background: #303030; color: #fff; }
+.staff-sidebar .workspace-label { color: #b4b4b4; }
+.staff-sidebar .sidebar-bottom { border-color: #3a3a3a; }
+.calendar-event { min-height: 0; }
+.calendar-event strong, .calendar-event small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.veya-booking.booking-container { max-width: 1380px; }
+.veya-booking .booking-heading h1 { font-size: clamp(34px, 5vw, 70px); font-weight: 680; letter-spacing: -.072em; }
+.veya-booking .booking-grid { grid-template-columns: minmax(0, 1fr) minmax(225px, .42fr); gap: 16px; }
+.veya-assistant-frame .patient-content { background: #111; color: #f5f5f5; }
+.veya-assistant-frame .booking-heading p,.veya-assistant-frame .booking-heading .text-link { color: #bababa; }
+.veya-booking.guided-booking .booking-grid { grid-template-columns: minmax(240px,.83fr) minmax(280px,1.08fr) minmax(205px,.67fr); align-items: start; }
+.veya-booking .booking-fields,.veya-booking .review-card { border-radius: 5px; background: #fff; color: #151515; }
+.veya-booking .booking-fields { min-width: 0; }
+.veya-booking .booking-step[hidden] { display: none; }
+.veya-booking .step-number,.veya-booking :is(.date-pills button.selected,.choice-card.selected,.body-tag,.verification-callout) { color: #222; background: #eee; border-color: #bbb; }
+.veya-booking :is(.review-card-heading,.review-fee strong,.review-card dt,.review-card dd,.field-note,.exact-date,.check-label) { color: #333; }
+.veya-booking .review-card h2 { font-size: 17px; font-weight: 650; letter-spacing: -.025em; }
+.veya-booking .review-card dl { margin-top: 12px; }
+.veya-booking .review-card .veya-review-help { margin-top: 15px; }
+.veya-booking .slot-button.selected { color: white; background: #1c1c1c; border-color: #1c1c1c; }
+.veya-slot-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; margin: 14px 0 8px; }
+.veya-stepper { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); padding: 10px; gap: 4px; border-bottom: 1px solid #e2e2e2; }
+.veya-account-state { margin-top: 8px; font-size: 13px; font-weight: 650; }
+.veya-stepper button { display: flex; align-items: center; gap: 5px; padding: 8px 5px; text-align: left; border-radius: 4px; font-size: 11px; }
+.veya-stepper button[aria-current='step'] { background: #e8e8e8; font-weight: 650; }
+.veya-stepper button span { font-family: var(--font-app-mono); color: #555; }
+.veya-step-actions { border-top: 1px solid #e2e2e2; padding: 14px; display: flex; justify-content: space-between; }
+.veya-booking .veya-voice-panel { border: 1px solid #373737; color: #f3f3f3; background: #181818; border-radius: 5px; padding: 14px; min-width: 0; }
+.veya-voice-heading,.veya-voice-heading > span:first-child { display: flex; align-items: center; gap: 8px; }
+.veya-voice-heading { justify-content: space-between; font-size: 14px; font-weight: 650; }
+.veya-voice-state { border: 1px solid #5e5e5e; padding: 3px 7px; font-size: 11px; border-radius: 4px; }
+.veya-voice-panel .veya-sculpture { aspect-ratio: 2.4; margin-top: 12px; border: 1px solid #292929; }
+.veya-voice-panel .sculpture-object { width: 37%; }
+.veya-transcript { height: clamp(133px, 24vh, 320px); overflow-y: auto; padding: 12px 0; display: flex; flex-direction: column; gap: 8px; }
+.veya-chat-toolbar { display: flex; align-items: start; justify-content: space-between; gap: 10px; margin-top: 12px; font-size: 13px; }
+.veya-chat-toolbar > span { padding-block: 7px; }
+.veya-copy-chat { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.veya-copy-status { font-size: 12px; }
+.veya-copy-fallback { flex-basis: 100%; }
+.veya-copy-fallback p { font-size: 12px; }
+.veya-copy-fallback textarea { margin-block: 6px; }
+.veya-voice-panel .veya-copy-fallback p { color: #dedede; }
+.veya-receipt .veya-copy-chat { justify-content: center; margin-top: 12px; }
+.veya-turn { padding: 8px 10px; border: 1px solid #333; border-radius: 5px; width: 93%; font-size: 13px; overflow-wrap: anywhere; }
+.veya-turn.patient { align-self: end; background: #2b2b2b; }
+.veya-turn b { font-size: 11px; color: #c5c5c5; }
+.veya-turn p,.veya-voice-panel .fine-print,.veya-voice-panel .text-link { color: #dedede; }
+.veya-voice-panel .btn.primary { color: #111; background: #f8f8f8; }
+.veya-voice-panel .btn.outline { color: #eee; background: transparent; border-color: #575757; }
+.veya-voice-panel .btn.outline:hover { background: #323232; }
+.veya-voice-panel .assistant-type { margin-top: 12px; }
+.veya-voice-panel .assistant-type input { color: #f5f5f5; background: #222; border-color: #505050; }
+.veya-voice-panel .assistant-type input::placeholder { color: #acacac; }
+.veya-voice-panel .assistant-type button { color: #fff; }
+.veya-voice-panel .text-link { margin-top: 9px; }
+.veya-dialog { position: fixed; inset: 0; margin: auto; max-height: calc(100dvh - 24px); width: min(520px, calc(100% - 24px)); padding: 0; border: 1px solid #d7d7d7; border-radius: 9px; background: #fff; color: #151515; overscroll-behavior: contain; }
+.veya-dialog::backdrop { background: #000a; backdrop-filter: blur(3px); }
+.veya-dialog .veya-dialog-close { position: absolute; z-index: 2; top: 8px; right: 8px; background: #eeeeee; color: #111; }
+.veya-dialog :is(.verification-wrap,.verification-card,.confirmation-card) { min-height: 0; width: 100%; max-width: none; margin: 0; border: 0; box-shadow: none; }
+.veya-dialog .verification-wrap { padding: 0; }
+.veya-dialog .verification-card { padding: 35px 26px 22px; }
+.veya-dialog .verification-wrap > .text-link { display: none; }
+.veya-receipt { padding: 35px 24px 24px; }
+.veya-receipt > .text-link { margin-top: 18px; }
+@media (max-width: 1050px) {
+    .veya-booking.guided-booking .booking-grid { grid-template-columns: minmax(220px, .8fr) minmax(280px, 1.2fr); }
+    .guided-booking .booking-side { grid-column: 2; }
+}
+@media (max-width: 760px) {
+    .veya-booking.booking-container .booking-grid { grid-template-columns: minmax(0, 1fr); }
+    .veya-stepper { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    .guided-booking .booking-side { grid-column: 1; }
+    .veya-voice-panel .veya-sculpture { aspect-ratio: 3; }
+    .veya-transcript { height: 116px; }
+    .veya-booking .booking-heading { align-items: flex-start; }
+    .veya-booking .booking-heading .btn { min-height: 40px; }
+}
+@media (max-width: 920px) {
+    .veya-wrap { width: calc(100% - 48px); }
+    .veya-hero { min-height: auto; }
+    .veya-hero h1 { font-size: clamp(56px,9.5vw,90px); }
+    .veya-home-frame .veya-navbar .patient-nav, .veya-assistant-frame .veya-navbar .patient-nav { background: #151515; }
+}
+@media (max-width: 650px) {
+    .veya-wrap { width: calc(100% - 36px); }
+    .veya-hero { grid-template-columns: 1fr; padding-block: 42px; gap: 25px; }
+    .veya-hero h1 { font-size: clamp(56px, 13vw, 80px); margin-block: 20px; }
+    .veya-hero-copy > p:not(.veya-index) { font-size: 15px; }
+    .veya-demo, .veya-care, .veya-aftercare, .veya-practical, .veya-last { padding-block: 50px; }
+    .veya-section-heading, .veya-demo-content, .veya-aftercare-grid, .veya-practical, .veya-profile-grid { grid-template-columns: 1fr; gap: 18px; }
+    .veya-demo-content { gap: 0; }
+    .veya-demo-message { border: 0; border-bottom: 1px solid #29292a; }
+    .veya-demo-control a { margin-left: 0; padding: 8px; }
+    .veya-last { align-items: flex-start; flex-direction: column; }
+    .veya-doctor-card { grid-template-columns: 45px minmax(0,1fr) 38px; gap: 10px; }
+    .veya-doctor-card .veya-doctor-seal { width: 45px; height: 45px; font-size: 19px; }
+    .veya-doctor-card .veya-icon-link { width: 38px; height: 42px; }
+    .veya-navbar .header-book { display: none; }
+    .veya-navbar .header-actions { gap: 13px; }
+}
+@media (prefers-reduced-motion: reduce) { .sculpture-object { animation: none !important; } }

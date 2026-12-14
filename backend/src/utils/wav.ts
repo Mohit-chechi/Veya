@@ -113,6 +113,57 @@ export function parseSampleRateFromMime(mimeType: string): number {
 }
 
 /**
+ * Builds a canonical 44-byte RIFF/WAVE header for uncompressed linear PCM audio.
+ */
+export function createWavHeader(dataSize: number, formatOptions: PcmFormatOptions): Buffer {
+  if (!Number.isInteger(dataSize) || dataSize <= 0) {
+    throw new Error('Cannot create WAV header: PCM data size must be a positive integer.');
+  }
+
+  const format = validatePcmFormat(formatOptions);
+
+  if (dataSize % format.blockAlign !== 0) {
+    throw new Error(
+      `PCM data length (${dataSize} bytes) is misaligned: expected multiple of block alignment (${format.blockAlign} bytes for ${format.channels} channel(s) at ${format.bitDepth}-bit).`
+    );
+  }
+
+  // RIFF chunks must be word-aligned (even length). If dataSize is odd, 1 pad byte is appended.
+  const dataPadding = dataSize % 2 === 1 ? 1 : 0;
+  const riffChunkSize = 36 + dataSize + dataPadding;
+
+  // Enforce RIFF 32-bit unsigned integer maximum size (4 GiB - 8 bytes)
+  if (riffChunkSize > 0xffffffff) {
+    throw new Error(
+      `PCM audio size (${dataSize} bytes) exceeds maximum supported 32-bit RIFF file size.`
+    );
+  }
+
+  const header = Buffer.alloc(44);
+
+  // RIFF Header
+  header.write('RIFF', 0, 4, 'ascii');
+  header.writeUInt32LE(riffChunkSize, 4);
+  header.write('WAVE', 8, 4, 'ascii');
+
+  // "fmt " Subchunk
+  header.write('fmt ', 12, 4, 'ascii');
+  header.writeUInt32LE(16, 16); // Subchunk1Size = 16 for PCM
+  header.writeUInt16LE(1, 20); // AudioFormat = 1 (PCM)
+  header.writeUInt16LE(format.channels, 22);
+  header.writeUInt32LE(format.sampleRate, 24);
+  header.writeUInt32LE(format.byteRate, 28);
+  header.writeUInt16LE(format.blockAlign, 32);
+  header.writeUInt16LE(format.bitDepth, 34);
+
+  // "data" Subchunk
+  header.write('data', 36, 4, 'ascii');
+  header.writeUInt32LE(dataSize, 40);
+
+  return header;
+}
+
+/**
  * Wraps raw linear PCM audio data in a standard RIFF/WAVE header.
  *
  * Header Layout (44 bytes for uncompressed PCM):
@@ -145,58 +196,82 @@ export function createWavBuffer(pcmData: Buffer, formatOptions: PcmFormatOptions
     throw new Error('Cannot create WAV file: PCM data buffer is empty (0 bytes).');
   }
 
-  const format = validatePcmFormat(formatOptions);
-
-  // Validate complete frame alignment (data length must be a multiple of blockAlign)
-  if (pcmData.length % format.blockAlign !== 0) {
-    throw new Error(
-      `PCM data length (${pcmData.length} bytes) is misaligned: expected multiple of block alignment (${format.blockAlign} bytes for ${format.channels} channel(s) at ${format.bitDepth}-bit).`
-    );
-  }
-
+  const header = createWavHeader(pcmData.length, formatOptions);
   const dataSize = pcmData.length;
-  // RIFF chunks must be word-aligned (even length). If dataSize is odd, 1 pad byte is appended.
   const dataPadding = dataSize % 2 === 1 ? 1 : 0;
-  const riffChunkSize = 36 + dataSize + dataPadding;
-
-  // Enforce RIFF 32-bit unsigned integer maximum size (4 GiB - 8 bytes)
-  if (riffChunkSize > 0xffffffff) {
-    throw new Error(
-      `PCM audio size (${dataSize} bytes) exceeds maximum supported 32-bit RIFF file size.`
-    );
-  }
-
   const totalLength = 44 + dataSize + dataPadding;
   const wavBuffer = Buffer.alloc(totalLength);
 
-  // RIFF Header
-  wavBuffer.write('RIFF', 0, 4, 'ascii');
-  wavBuffer.writeUInt32LE(riffChunkSize, 4);
-  wavBuffer.write('WAVE', 8, 4, 'ascii');
-
-  // "fmt " Subchunk
-  wavBuffer.write('fmt ', 12, 4, 'ascii');
-  wavBuffer.writeUInt32LE(16, 16); // Subchunk1Size = 16 for PCM
-  wavBuffer.writeUInt16LE(1, 20); // AudioFormat = 1 (PCM)
-  wavBuffer.writeUInt16LE(format.channels, 22);
-  wavBuffer.writeUInt32LE(format.sampleRate, 24);
-  wavBuffer.writeUInt32LE(format.byteRate, 28);
-  wavBuffer.writeUInt16LE(format.blockAlign, 32);
-  wavBuffer.writeUInt16LE(format.bitDepth, 34);
-
-  // "data" Subchunk
-  wavBuffer.write('data', 36, 4, 'ascii');
-  wavBuffer.writeUInt32LE(dataSize, 40);
-
-  // Copy PCM audio payload
+  header.copy(wavBuffer, 0);
   pcmData.copy(wavBuffer, 44);
 
-  // If odd dataSize, ensure padding byte at end is 0
   if (dataPadding === 1) {
     wavBuffer[44 + dataSize] = 0;
   }
 
   return wavBuffer;
+}
+
+/**
+ * Streams a raw PCM file on disk into a valid RIFF/WAVE file using bounded 64 KiB buffers
+ * so multi-minute recordings never accumulate in memory.
+ */
+export async function writeWavFromPcmFile(
+  pcmFilePath: string,
+  targetWavPath: string,
+  formatOptions: PcmFormatOptions
+): Promise<{ fileSize: number; dataSize: number; durationSeconds: number }> {
+  const stat = await fs.promises.stat(pcmFilePath);
+  const dataSize = stat.size;
+  const header = createWavHeader(dataSize, formatOptions);
+  const format = validatePcmFormat(formatOptions);
+  const dataPadding = dataSize % 2 === 1 ? 1 : 0;
+
+  await fs.promises.mkdir(path.dirname(targetWavPath), { recursive: true });
+  const writeStream = fs.createWriteStream(targetWavPath, { flags: 'wx' });
+
+  try {
+    await new Promise<void>((resolve, reject) => {
+      writeStream.once('error', reject);
+      writeStream.write(header, (headerErr) => {
+        if (headerErr) {
+          reject(headerErr);
+          return;
+        }
+        const readStream = fs.createReadStream(pcmFilePath, { highWaterMark: 64 * 1024 });
+        readStream.once('error', reject);
+        readStream.on('end', () => {
+          if (dataPadding === 1) {
+            writeStream.end(Buffer.from([0]), resolve);
+          } else {
+            writeStream.end(resolve);
+          }
+        });
+        readStream.pipe(writeStream, { end: false });
+      });
+    });
+  } catch (err) {
+    writeStream.destroy();
+    try {
+      await fs.promises.unlink(targetWavPath);
+    } catch {}
+    throw err;
+  }
+
+  const outStat = await fs.promises.stat(targetWavPath);
+  const expectedFileSize = 44 + dataSize + dataPadding;
+  if (outStat.size !== expectedFileSize) {
+    try {
+      await fs.promises.unlink(targetWavPath);
+    } catch {}
+    throw new Error(`WAV file size mismatch: expected ${expectedFileSize}, got ${outStat.size}.`);
+  }
+
+  return {
+    fileSize: outStat.size,
+    dataSize,
+    durationSeconds: Number((dataSize / format.byteRate).toFixed(2)),
+  };
 }
 
 /**

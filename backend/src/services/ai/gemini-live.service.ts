@@ -1,6 +1,37 @@
-import { Modality, Session, LiveServerMessage } from '@google/genai';
+import {
+  FunctionDeclaration,
+  LiveSendRealtimeInputParameters,
+  LiveSendToolResponseParameters,
+  LiveServerMessage,
+  Modality,
+  Type,
+} from '@google/genai';
 import { createGeminiClient } from './gemini-client';
-import { AssistantPersona, getActivePersona } from '../../config/assistant-persona';
+import {
+  AssistantPersona,
+  OwnerReceptionistSettings,
+  buildConversationSystemInstruction,
+  getActivePersona,
+} from '../../config/assistant-persona';
+
+export const END_CALL_TOOL_NAME = 'end_call';
+
+export const END_CALL_FUNCTION_DECLARATION: FunctionDeclaration = {
+  name: END_CALL_TOOL_NAME,
+  description:
+    'Ends the active phone call cleanly ONLY AFTER you asked the caller if they have anything else or if you can end the call ("Aur kuch batana hai, ya main call end kar doon?") and the caller confirmed, OR the caller directly asked to hang up / cut the call.',
+  parameters: {
+    type: Type.OBJECT,
+    properties: {
+      reason: {
+        type: Type.STRING,
+        description:
+          'Reason for ending the call: "caller_confirmed_end" or "caller_requested_hangup".',
+      },
+    },
+    required: ['reason'],
+  },
+};
 
 export interface LiveSessionHandle {
   /** The configured model used for this live session. */
@@ -11,6 +42,10 @@ export interface LiveSessionHandle {
   voice?: string;
   /** Sends a text turn to the model with turnComplete set to true. */
   sendTextTurn: (text: string) => void;
+  /** Sends a chunk of 16 kHz mono signed 16-bit little-endian PCM. */
+  sendAudio: (pcm: Buffer) => void;
+  /** Sends tool call execution responses back to Gemini Live. */
+  sendToolResponse: (params: LiveSendToolResponseParameters) => void;
   /** Closes the live session and awaits remote closure confirmation (bounded by timeout). */
   close: () => Promise<void>;
   /** Returns whether the session has already been closed. */
@@ -20,6 +55,8 @@ export interface LiveSessionHandle {
 export interface SessionLike {
   setupComplete?: unknown;
   sendClientContent: (params: { turns?: unknown[]; turnComplete?: boolean }) => void;
+  sendRealtimeInput?: (params: LiveSendRealtimeInputParameters) => void;
+  sendToolResponse?: (params: LiveSendToolResponseParameters) => void;
   close: () => void;
 }
 
@@ -59,6 +96,15 @@ export interface OpenLiveSessionOptions {
   client?: LiveClientLike;
   /** Optional model override for offline testing. */
   model?: string;
+  /** Enables input and output audio transcription on the Live session config. */
+  enableTranscription?: boolean;
+  /** Registers the end_call tool and confirmed call-ending instructions on the Live session. */
+  enableEndCallTool?: boolean;
+  /** Configured owner details grounded into the receptionist system instruction. */
+  ownerSettings?: Partial<OwnerReceptionistSettings> | null;
+  /** Clinic instruction overrides the legacy owner prompt without altering its presets. */
+  systemInstruction?: string;
+  functionDeclarations?: FunctionDeclaration[];
 }
 
 /**
@@ -216,6 +262,12 @@ export async function openGeminiLiveSession(
       model,
       config: {
         responseModalities: [Modality.AUDIO],
+        ...(options.enableTranscription
+          ? {
+              inputAudioTranscription: {},
+              outputAudioTranscription: {},
+            }
+          : {}),
         ...(selectedVoice
           ? {
               speechConfig: {
@@ -227,10 +279,18 @@ export async function openGeminiLiveSession(
               },
             }
           : {}),
+        ...((options.enableEndCallTool || options.functionDeclarations?.length)
+          ? {
+              tools: [{ functionDeclarations: options.functionDeclarations ?? [END_CALL_FUNCTION_DECLARATION] }],
+            }
+          : {}),
         systemInstruction: {
           parts: [
             {
-              text: activePersona.systemInstruction,
+              text: options.systemInstruction ?? buildConversationSystemInstruction(activePersona, {
+                enableEndCallTool: options.enableEndCallTool,
+                ownerSettings: options.ownerSettings,
+              }),
             },
           ],
         },
@@ -278,6 +338,20 @@ export async function openGeminiLiveSession(
       model,
       persona: activePersona,
       ...(selectedVoice ? { voice: selectedVoice } : {}),
+      sendAudio(pcm: Buffer): void {
+        if (isClosed || !activeSession?.sendRealtimeInput) {
+          throw new Error('Cannot send audio: Gemini Live session is not ready for realtime input.');
+        }
+        activeSession.sendRealtimeInput({
+          audio: { data: pcm.toString('base64'), mimeType: 'audio/pcm;rate=16000' },
+        });
+      },
+      sendToolResponse(params: LiveSendToolResponseParameters): void {
+        if (isClosed || !activeSession?.sendToolResponse) {
+          throw new Error('Cannot send tool response: Gemini Live session is not ready.');
+        }
+        activeSession.sendToolResponse(params);
+      },
       sendTextTurn(text: string): void {
         if (isClosed || !activeSession) {
           throw new Error('Cannot send text turn: session is closed or not ready.');

@@ -1,0 +1,187 @@
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { WebSocket } from 'ws';
+import { ClinicConversation, conversationalBookingTurn, conversationInstruction } from '../../services/clinic/conversation';
+import { ClinicService } from '../../services/clinic/clinic-service';
+import { MemoryLedgerStore } from '../../services/clinic/store';
+import { ClinicAuth, MemoryAuthStore, hash } from '../../services/clinic/auth';
+import { ClinicVoiceBridge } from '../../services/clinic/voice-bridge';
+import { CLINIC_ID } from '../../services/clinic/defaults';
+import { addDays, clinicDate } from '../../services/clinic/time';
+import { isGuidedConfirmation } from '../../services/clinic/guided-booking';
+import { type LiveSessionHandle, type OpenLiveSessionOptions } from '../../services/ai/gemini-live.service';
+
+class Socket extends EventEmitter {
+    readyState: number = WebSocket.OPEN;
+    bufferedAmount = 0;
+    messages: Array<Record<string, unknown> | Buffer> = [];
+    close() { this.readyState = WebSocket.CLOSED; }
+    send(value: unknown) { this.messages.push(typeof value === 'string' ? JSON.parse(value) : value as Buffer); }
+}
+async function main() {
+    const store = new MemoryLedgerStore();
+    const service = new ClinicService(store);
+    const actor = { id: 'conversation-test', kind: 'patient' as const, clinicId: CLINIC_ID, contact: 'fictional@example.com' };
+    const events: Record<string, unknown>[] = [];
+    let draft = await service.createDraft(actor);
+    const conversation = new ClinicConversation(service, actor, draft.id, 'appointment', event => events.push(event));
+    const run = async (name: string, args: unknown = {}, heard = '') => {
+        draft = await service.draft(actor, draft.id);
+        return conversation.execute(name, args, heard, draft.version);
+    };
+    const instruction = await conversationInstruction(service, actor, draft.id, 'appointment');
+    assert.match(instruction, /ANY order/);
+    assert.match(instruction, /at most ONE short question/);
+    assert.doesNotMatch(instruction, /read_clinic_reply/);
+    const selected = await run('select_patient', { name: 'Test Patient', age: 32, create: true });
+    assert.equal(selected.status, 'selected');
+    await run('update_booking', { doctorId: 'dr-arjun', visitType: 'follow_up', concern: 'Left knee pain', bodyAreas: ['Knee / leg'] });
+    draft = await service.draft(actor, draft.id);
+    assert.equal(draft.patientAge, 32);
+    assert.equal(draft.intakeApproved, false);
+    const options = await run('find_appointments', { date: addDays(clinicDate(), 1), preference: 'earliest', select: true });
+    assert.equal(options.status, 'selected_not_booked');
+    const firstReview = await run('review_booking');
+    assert.equal(firstReview.status, 'review_not_confirmed');
+    const token = String(events.filter(event => event.type === 'clinic.review_ready').at(-1)!.token);
+    assert.equal((await run('confirm_action', {}, 'yes, confirm')).status, 'not_confirmed');
+    conversation.arm(token);
+    for (const phrase of ['okay', 'yes but change the time', 'don’t book it', 'yes if the price is lower']) assert.equal((await run('confirm_action', {}, phrase)).status, 'not_confirmed');
+    assert.equal((await store.read()).appointments.length, 0);
+    const saved = await run('confirm_action', {}, 'Yes, please confirm it');
+    assert.equal(saved.status, 'saved');
+    assert.equal((await store.read()).appointments.length, 1);
+    assert.equal((await store.read()).appointments[0].patientAge, 32);
+    assert.equal((await store.read()).appointments[0].concern, '');
+    assert.equal((await run('confirm_action', {}, 'yes')).status, 'not_confirmed');
+    console.log('✓ Free-order appointment intake, optional age, no implicit note sharing and explicit reviewed confirmation');
+
+    const correctionDraft = await service.createDraft(actor, 'dr-meera');
+    const correction = new ClinicConversation(service, actor, correctionDraft.id, 'appointment', () => {});
+    const correct = async (name: string, args: unknown, heard = '') => correction.execute(name, args, heard, (await service.draft(actor, correctionDraft.id)).version);
+    await correct('select_patient', { name: 'Test Patient' });
+    await correct('update_booking', { skipAge: true, skipNote: true });
+    await correct('find_appointments', { preference: 'earliest', select: true });
+    let current = await service.draft(actor, correctionDraft.id);
+    const times = await service.availability(current.doctorId, current.date, current.visitType);
+    const choice = await correct('find_appointments', { date: current.date, preference: 'morning' });
+    const offered = choice.slots as typeof times;
+    if (offered.length > 1) {
+        await correct('find_appointments', { option: 2 });
+        assert.equal((await service.draft(actor, correctionDraft.id)).slot, offered[1].start);
+    }
+    await correct('find_appointments', { time: '03:00', preference: 'exact', select: true });
+    assert.equal((await service.draft(actor, correctionDraft.id)).slot, '');
+    await correct('update_booking', { concern: 'Private old note', intakeApproved: true, patientAge: 45 });
+    await correct('select_patient', { name: 'Another Patient', create: true });
+    current = await service.draft(actor, correctionDraft.id);
+    assert.equal(current.patientAge, undefined);
+    assert.equal(current.concern, '');
+    assert.equal(current.intakeApproved, false);
+    await assert.rejects(correction.execute('update_booking', { date: clinicDate() }, '', current.version - 1), /newer edit/);
+    await assert.rejects(correct('update_request', { summary: 'wrong flow' }), /separate/);
+    await assert.rejects(correct('update_booking', { patientAge: 150 }));
+    console.log('✓ Numbered slot selection, unavailable corrections clear old slots, patient changes clear intake and stale edits fail');
+
+    const ticketDraft = await service.createDraft(actor);
+    const ticketEvents: Record<string, unknown>[] = [];
+    const ticket = new ClinicConversation(service, actor, ticketDraft.id, 'request', event => ticketEvents.push(event));
+    const request = async (name: string, args: unknown = {}, heard = '') => ticket.execute(name, args, heard, (await service.draft(actor, ticketDraft.id)).version);
+    const patientId = (await service.patients(actor))[0].id;
+    await request('update_request', { patientId, category: 'complaint', summary: 'Staff were dismissive and I waited an hour.', desiredResolution: '' });
+    assert.equal((await request('review_request')).status, 'review_not_submitted');
+    const requestToken = String(ticketEvents.filter(event => event.type === 'clinic.request_review_ready').at(-1)!.token);
+    assert.equal((await request('confirm_action', {}, 'yes, submit')).status, 'not_confirmed');
+    ticket.arm(requestToken);
+    assert.equal((await request('confirm_action', {}, 'okay')).status, 'not_confirmed');
+    const received = await request('confirm_action', {}, 'Yes, submit');
+    assert.equal(received.status, 'saved');
+    assert.equal((await store.read()).requests[0].category, 'complaint');
+    assert.equal((await store.read()).requests[0].status, 'received');
+    const receiptKey = String(ticketEvents.filter(event => event.type === 'clinic.request_review_ready').at(-1)!.submissionKey);
+    const manualRetry = await service.createRequest(actor, receiptKey, { patientId, category: 'complaint', summary: 'Staff were dismissive and I waited an hour.', desiredResolution: '', replyChannel: 'My clinic portal', confirmed: true });
+    assert.equal(manualRetry.id, (received.request as { id: string }).id);
+    assert.equal((await store.read()).requests.length, 1);
+    await assert.rejects(request('update_request', { summary: 'Changed' }), /already received/);
+    assert.equal((await request('request_status', { reference: (await store.read()).requests[0].reference })).status, 'received');
+    await assert.rejects(request('review_booking'), /separate/);
+    const foreign = { ...actor, id: 'other-account' };
+    const foreignPatient = await service.createPatient(foreign, 'Private Patient');
+    const scoped = new ClinicConversation(service, actor, ticketDraft.id, 'request', () => {});
+    await assert.rejects(scoped.seedRequest({ patientId: foreignPatient.id, summary: 'Private issue' }), /access/);
+    await scoped.seedRequest({ patientId, category: 'billing', amount: 300, summary: 'Charge question' });
+    await scoped.seedRequest({ category: 'clinical', summary: 'A medicine question for my clinician' });
+    assert.equal(scoped.request.amount, undefined);
+    const anotherId = (await service.patients(actor)).find(patient => patient.id !== patientId)!.id;
+    await scoped.seedRequest({ patientId: anotherId });
+    assert.equal(scoped.request.summary, '');
+    assert.equal(scoped.request.desiredResolution, '');
+    assert.equal(scoped.request.appointmentId, '');
+    const appointmentAnchor = await service.createDraft(actor);
+    await service.createDraft(actor, undefined, false, 'request');
+    assert.equal((await service.latestDraft(actor))!.id, appointmentAnchor.id);
+    const staleRequestRevision = scoped.request.version;
+    scoped.invalidate();
+    await assert.rejects(scoped.execute('update_request', { summary: 'Late provider suggestion' }, '', (await service.draft(actor, ticketDraft.id)).version, staleRequestRevision), /newer issue edit/);
+    const emergencyDraft = await service.createDraft(actor);
+    const emergency = new ClinicConversation(service, actor, emergencyDraft.id, 'appointment', () => {});
+    const paused = await emergency.execute('clinic_context', {}, 'I cannot breathe', emergencyDraft.version);
+    assert.equal(paused.status, 'immediate_help');
+    assert.equal((await service.draft(actor, emergencyDraft.id)).immediateHelpPaused, true);
+    console.log('✓ Separate complaint/billing/clinical ticket intake, optional outcome/reference, scoped access and confirmed submission');
+
+    const typedDraft = await service.createDraft(actor);
+    const typed = await conversationalBookingTurn(service, actor, typedDraft.id, typedDraft.version, `Patient name is Typed Patient, age 28, Dr. Meera Shah, earliest available`);
+    assert.equal(typed.draft.patientName, 'Typed Patient');
+    assert.equal(typed.draft.patientAge, 28);
+    assert.ok(typed.draft.slot);
+    assert.ok(typed.draft.review);
+    const confirmedTyped = await conversationalBookingTurn(service, actor, typedDraft.id, typed.draft.version, 'yes, confirm');
+    assert.ok('appointment' in confirmedTyped);
+    assert.equal(isGuidedConfirmation('Yes, please confirm it'), true);
+    assert.equal(isGuidedConfirmation('yes but tomorrow'), false);
+    console.log('✓ Disclosed typed fallback accepts name, age, doctor and earliest time together');
+
+    // Exercise provider-tool audio delivery and browser playback acknowledgements without credentials.
+    const authStore = new MemoryAuthStore();
+    await authStore.saveSession({ _id: hash('voice-test-session'), actor, expiresAt: new Date(Date.now() + 600000) });
+    const auth = new ClinicAuth(authStore, true);
+    let provider: OpenLiveSessionOptions | undefined;
+    const toolReplies: Parameters<LiveSessionHandle['sendToolResponse']>[0][] = [];
+    const bridge = new ClinicVoiceBridge(service, auth, async options => {
+        provider = options;
+        return { sendAudio: () => {}, sendTextTurn: () => {}, sendToolResponse: reply => toolReplies.push(reply), close: async () => {}, isClosed: () => false, model: 'simulated', persona: { id: 'test', displayName: 'test', systemInstruction: '', diagnosticGreeting: '', referenceAudioFile: '' } } as LiveSessionHandle;
+    });
+    const ws = new Socket();
+    const socket = ws as unknown as WebSocket;
+    const anchor = await service.createDraft(actor, 'dr-meera');
+    await bridge.connect(socket, { headers: { cookie: 'cura_session=voice-test-session' } } as never);
+    await bridge.message(socket, Buffer.from(JSON.stringify({ type: 'audio.start', conversational: true, draftId: anchor.id, consent: true, format: { sampleRate: 16000, channels: 1, bitDepth: 16, encoding: 'pcm_s16le', samplesPerChunk: 320 } })), false);
+    assert.ok(provider!.functionDeclarations!.some(tool => tool.name === 'review_booking'));
+    assert.ok(!provider!.functionDeclarations!.some(tool => tool.name === 'read_clinic_reply'));
+    const call = async (name: string, args = {}, heard = '') => {
+        if (heard) provider!.onMessage!({ serverContent: { inputTranscription: { text: heard, finished: true } } } as never);
+        provider!.onMessage!({ toolCall: { functionCalls: [{ id: `call-${toolReplies.length}`, name, args }] } } as never);
+        await (ws as unknown as { clinicVoice: { pending: Promise<void> } }).clinicVoice.pending;
+    };
+    await call('select_patient', { name: 'Test Patient' }, 'For Test Patient');
+    await call('find_appointments', { preference: 'earliest', select: true }, 'Earliest available');
+    await call('review_booking');
+    const speech = ws.messages.filter(message => !Buffer.isBuffer(message) && message.type === 'clinic.speech_start').at(-1) as Record<string, unknown>;
+    await bridge.message(socket, Buffer.from(JSON.stringify({ type: 'clinic.arm_confirmation', token: speech.reviewToken, speechId: speech.speechId })), false);
+    await call('confirm_action', {}, 'Yes, confirm');
+    assert.ok(!ws.messages.some(message => !Buffer.isBuffer(message) && message.type === 'clinic.confirmed'));
+    provider!.onMessage!({ serverContent: { outputTranscription: { text: 'Patient, doctor, date, time and fee. Shall I confirm?' }, modelTurn: { parts: [{ inlineData: { data: Buffer.alloc(480).toString('base64'), mimeType: 'audio/pcm;rate=24000' } }] }, turnComplete: true } } as never);
+    assert.ok(ws.messages.some(Buffer.isBuffer));
+    await bridge.message(socket, Buffer.from(JSON.stringify({ type: 'clinic.arm_confirmation', token: speech.reviewToken, speechId: 'stale' })), false);
+    await call('confirm_action', {}, 'Yes, confirm');
+    assert.ok(!ws.messages.some(message => !Buffer.isBuffer(message) && message.type === 'clinic.confirmed'));
+    await bridge.message(socket, Buffer.from(JSON.stringify({ type: 'clinic.arm_confirmation', token: speech.reviewToken, speechId: speech.speechId })), false);
+    await call('confirm_action', {}, 'Yes, confirm');
+    assert.ok(ws.messages.some(message => !Buffer.isBuffer(message) && message.type === 'clinic.confirmed'));
+    await bridge.close(socket);
+    assert.ok(!('transcripts' in await store.read()));
+    console.log('✓ Conversational PCM/tool bridge requires completed audio and matching playback acknowledgement; no transcript retained');
+    console.log('Natural appointment and ticket conversation tests passed (provider simulated).');
+}
+main().catch(error => { console.error(error); process.exitCode = 1; });

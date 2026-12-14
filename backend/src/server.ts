@@ -2,6 +2,9 @@ import { Server } from 'node:http';
 import { app } from './app';
 import { env } from './config/env';
 import { logger } from './utils/logger';
+import { sessionGateway } from './services/session/session-gateway';
+import { closeDatabase } from './services/db/mongo-client';
+import { closeClinicDatabase } from './services/clinic/store';
 
 let server: Server;
 
@@ -17,6 +20,9 @@ try {
     );
   });
 
+  // Attach WebSocket session gateway for /ws/session
+  sessionGateway.attachToServer(server);
+
   server.on('error', (err: Error) => {
     logger.fatal({ err }, 'Server encountered a fatal error');
     process.exit(1);
@@ -28,7 +34,7 @@ try {
 
 let isShuttingDown = false;
 
-const gracefulShutdown = (signal: string): void => {
+const gracefulShutdown = async (signal: string): Promise<void> => {
   if (isShuttingDown) {
     logger.warn({ signal }, 'Shutdown already in progress');
     return;
@@ -43,6 +49,20 @@ const gracefulShutdown = (signal: string): void => {
     process.exit(1);
   }, 10000);
   forceTimer.unref();
+
+  try {
+    // Close WebSocket gateway with bounded grace period (finalizing any active conversations)
+    await sessionGateway.close(1500);
+  } catch (err) {
+    logger.error({ err }, 'Error closing WebSocket gateway during shutdown');
+  }
+
+  try {
+    await closeDatabase();
+    await closeClinicDatabase();
+  } catch (err) {
+    logger.error({ err }, 'Error closing MongoDB client during shutdown');
+  }
 
   // Stop accepting new connections and close the server gracefully
   server.close((err) => {
