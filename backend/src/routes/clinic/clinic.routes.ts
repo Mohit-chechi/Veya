@@ -4,8 +4,6 @@ import { ClinicAuth, clinicAuth } from '../../services/clinic/auth';
 import { ClinicService, clinicService, staff, appointmentView } from '../../services/clinic/clinic-service';
 import { Actor, ClinicError, ClinicConfig } from '../../services/clinic/types';
 import { env } from '../../config/env';
-import { createAssistantRouter } from '../../services/clinic/assistant';
-import { guidedBookingTurn } from '../../services/clinic/guided-booking';
 import { conversationalBookingTurn } from '../../services/clinic/conversation';
 import { createPatientGrantRouter } from '../../services/clinic/patient-grants';
 const text = (max = 500) => z.string().trim().max(max);
@@ -35,15 +33,28 @@ export function createClinicRouter(service: ClinicService = clinicService, auth:
     catch (e) {
         next(e);
     } };
-    const limit = (req: Request) => { const k = req.ip || 'unknown'; const record = attempts.get(k); const current = record && Date.now() - record.at < 600000 ? record : { count: 0, at: Date.now() }; current.count++; attempts.set(k, current); if (attempts.size > 5000)
-        attempts.clear(); if (current.count > 20)
-        throw new ClinicError(429, 'TOO_MANY_ATTEMPTS', 'Please wait before trying verification again.'); };
+    const limit = (req: Request) => {
+        const nowMs = Date.now();
+        const k = req.ip || 'unknown';
+        const record = attempts.get(k);
+        const current = record && nowMs - record.at < 600000 ? record : { count: 0, at: nowMs };
+        current.count++;
+        attempts.delete(k);
+        attempts.set(k, current);
+        if (attempts.size > 5000) {
+            for (const [ip, entry] of attempts) {
+                if (nowMs - entry.at >= 600000) attempts.delete(ip);
+            }
+            while (attempts.size > 5000) {
+                const oldest = attempts.keys().next().value;
+                if (oldest === undefined) break;
+                attempts.delete(oldest);
+            }
+        }
+        if (current.count > 20)
+            throw new ClinicError(429, 'TOO_MANY_ATTEMPTS', 'Please wait before trying verification again.');
+    };
     const filter = (req: Request) => Object.fromEntries(Object.entries(req.query).filter(([, v]) => typeof v === 'string').map(([k, v]) => [k, String(v).slice(0, 200)]));
-    router.use('/assistant', createAssistantRouter(service, auth));
-    router.post('/assistant/guided-turn', run(async (req, _res, actor) => {
-        const input = z.object({ draftId: id, version: z.number().int().nonnegative(), text: text(1000).min(1) }).strict().parse(req.body);
-        return guidedBookingTurn(service, actor, input.draftId, input.version, input.text);
-    }));
     router.post('/assistant/request-session', run(async (_req, _res, actor) => {
         if (actor.kind !== 'patient') throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify your contact before starting private support.');
         return service.createDraft(actor, undefined, false, 'request');

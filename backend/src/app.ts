@@ -13,6 +13,11 @@ import { clinicRouter } from './routes/clinic/clinic.routes';
 
 export const app: Express = express();
 
+// Trust first reverse-proxy hop in production (or when explicitly enabled) so req.ip rate limiting is accurate
+if (env.NODE_ENV === 'production' || process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
+
 // Security headers
 app.use(helmet());
 
@@ -64,8 +69,11 @@ app.use((req: Request, res: Response, next: NextFunction) => {
 
 // API routes
 app.use('/api', healthRouter);
-app.use('/api/calls', callsRouter);
-app.use('/api/settings', settingsRouter);
+// Gate unauthenticated legacy CallSathi routes out of production unless explicitly enabled
+if (env.NODE_ENV !== 'production' || process.env.ENABLE_LEGACY_CALLSATHI === 'true') {
+  app.use('/api/calls', callsRouter);
+  app.use('/api/settings', settingsRouter);
+}
 app.use('/api/clinic', clinicRouter);
 
 // 404 handler for unknown routes

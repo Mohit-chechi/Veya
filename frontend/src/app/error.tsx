@@ -4,7 +4,7 @@ import { useEffect } from 'react';
 import Link from 'next/link';
 import { AlertCircle, Phone, RefreshCw } from 'lucide-react';
 
-const CLINIC_PHONE = process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 4000 1234';
+const CLINIC_PHONE = process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 5550 0123';
 
 export default function GlobalError({
   error,

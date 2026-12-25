@@ -60,26 +60,29 @@ function replay<T>(l: ClinicLedger, actor: Actor, kind: string, key: string, fin
     result: T;
 }).result); }
 function receipt(l: ClinicLedger, actor: Actor, kind: string, key: string, fingerprint: string, result: unknown, resultId: string) { l.receipts.push({ key, actorId: actor.id, hash: fingerprint, kind, at: now(), resultId, ...{ result: structuredClone(result) } }); }
+const REQUEST_CATEGORY_ROLES: Record<RequestCategory, Role[]> = {
+    scheduling: ['reception', 'manager'],
+    billing: ['billing', 'manager'],
+    records: ['records'],
+    complaint: ['manager'],
+    clinical: ['clinical'],
+};
+function canAccessRequest(l: ClinicLedger, actor: Actor, r: ClinicRequest): boolean {
+    if (actor.clinicId !== CLINIC_ID || r.clinicId !== actor.clinicId || actor.kind === 'guest')
+        return false;
+    if (actor.kind === 'staff') {
+        if (!actor.role || !REQUEST_CATEGORY_ROLES[r.category].includes(actor.role))
+            return false;
+        if (r.category === 'clinical' && r.appointmentId && !l.appointments.some(a => a.id === r.appointmentId && a.doctorId === actor.doctorId))
+            return false;
+        return true;
+    }
+    return l.patients.some(p => p.id === r.patientId && p.clinicId === actor.clinicId && p.grantActorIds.includes(actor.id));
+}
 export class ClinicService {
     constructor(public store: LedgerStore = ledgerStore) { }
     async config() {
-        const { config } = await this.store.read();
-        if (!config.demo || config.name !== 'CuraAI Clinic') return config;
-        return mutateLedger(this.store, ledger => {
-            const clinic = ledger.config;
-            if (!clinic.demo || clinic.name !== 'CuraAI Clinic') return clinic;
-            clinic.name = DEFAULT_CLINIC.name;
-            const baseline = DEFAULT_CLINIC.doctors[0];
-            for (const doctor of clinic.doctors) {
-                const next = DEFAULT_CLINIC.doctors.find(item => item.id === doctor.id);
-                if (!next || next.id === baseline.id || doctor.days.join() !== baseline.days.join() || JSON.stringify(doctor.hours) !== JSON.stringify(baseline.hours)) continue;
-                const visits = ledger.appointments.filter(visit => visit.doctorId === doctor.id && visit.end > now() && ['confirmed', 'arrived', 'in_consultation'].includes(visit.status));
-                if (visits.some(visit => !next.days.includes(new Date(`${visit.date}T12:00Z`).getUTCDay()) || !next.hours.some(hours => localTime(visit.start) >= hours.start && localTime(visit.end) <= hours.end))) continue;
-                doctor.days = [...next.days];
-                doctor.hours = structuredClone(next.hours);
-            }
-            return clinic;
-        });
+        return (await this.store.read()).config;
     }
     async availability(doctorId: string, date: string, type: VisitType) { return slotsFor(await this.store.read(), doctorId, date, type); }
     async earliestAvailability(doctorId: string, from: string, type: VisitType) {
@@ -286,15 +289,8 @@ export class ClinicService {
         throw new ClinicError(404, 'NOT_FOUND', 'Record not found.'); const draft = l.drafts.find(d => d.id === recordId); const visit = l.appointments.find(a => a.id === recordId); event(l, actor, type, { recordId, reason, doctorId: draft?.doctorId || visit?.doctorId, source: draft?.source || visit?.source }); }); }
     private requestAccess(l: ClinicLedger, actor: Actor, id: string) { scoped(actor); const r = l.requests.find(r => r.id === id && r.clinicId === actor.clinicId); if (!r)
         throw new ClinicError(404, 'NOT_FOUND', 'Request not found.'); if (actor.kind === 'guest')
-        throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify identity to access requests.'); if (actor.kind === 'staff') {
-        const roles: Record<RequestCategory, Role[]> = { scheduling: ['reception', 'manager'], billing: ['billing', 'manager'], records: ['records'], complaint: ['manager'], clinical: ['clinical'] };
-        if (!actor.role || !roles[r.category].includes(actor.role))
-            throw new ClinicError(404, 'NOT_FOUND', 'Request not found.');
-        if (r.category === 'clinical' && r.appointmentId && !l.appointments.some(a => a.id === r.appointmentId && a.doctorId === actor.doctorId))
-            throw new ClinicError(404, 'NOT_FOUND', 'Request not found.');
-    }
-    else
-        patientAccess(l, actor, r.patientId); return r; }
+        throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify identity to access requests.'); if (!canAccessRequest(l, actor, r))
+        throw new ClinicError(404, 'NOT_FOUND', 'Request not found.'); return r; }
     async createRequest(actor: Actor, key: string, data: {
         patientId: string;
         appointmentId?: string;
@@ -328,13 +324,7 @@ export class ClinicService {
         });
     }
     async requests(actor: Actor, filter: Record<string, string> = {}) { if (actor.kind === 'guest')
-        throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify identity to open private requests.'); const l = await this.store.read(); const rows = l.requests.filter(r => { try {
-        this.requestAccess(l, actor, r.id);
-        return true;
-    }
-    catch {
-        return false;
-    } }).filter(r => (!filter.category || r.category === filter.category) && (!filter.status || r.status === filter.status) && (!filter.patientId || r.patientId === filter.patientId) && (!filter.owner || (filter.owner === 'unassigned' ? !r.ownerId : r.ownerId === filter.owner)) && (!filter.from || clinicDate(new Date(r.createdAt)) >= filter.from) && (!filter.to || clinicDate(new Date(r.createdAt)) <= filter.to) && (!filter.open || !['resolved', 'completed'].includes(r.status)) && (!filter.responded || !!r.firstHumanResponseAt) && (!filter.resolved || !!r.resolvedAt) && (!filter.age || (filter.age === 'under_24_hours' ? Date.now()-Date.parse(r.createdAt) < 86400000 : filter.age === '24_to_72_hours' ? Date.now()-Date.parse(r.createdAt) >= 86400000 && Date.now()-Date.parse(r.createdAt) < 259200000 : Date.now()-Date.parse(r.createdAt) >= 259200000)) && (!filter.search || `${r.reference} ${r.patientName} ${r.summary}`.toLowerCase().includes(filter.search.toLowerCase()))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); return rows.map(r => this.requestView(r, actor)); }
+        throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify identity to open private requests.'); const l = await this.store.read(); const rows = l.requests.filter(r => canAccessRequest(l, actor, r)).filter(r => (!filter.category || r.category === filter.category) && (!filter.status || r.status === filter.status) && (!filter.patientId || r.patientId === filter.patientId) && (!filter.owner || (filter.owner === 'unassigned' ? !r.ownerId : r.ownerId === filter.owner)) && (!filter.from || clinicDate(new Date(r.createdAt)) >= filter.from) && (!filter.to || clinicDate(new Date(r.createdAt)) <= filter.to) && (!filter.open || !['resolved', 'completed'].includes(r.status)) && (!filter.responded || !!r.firstHumanResponseAt) && (!filter.resolved || !!r.resolvedAt) && (!filter.age || (filter.age === 'under_24_hours' ? Date.now()-Date.parse(r.createdAt) < 86400000 : filter.age === '24_to_72_hours' ? Date.now()-Date.parse(r.createdAt) >= 86400000 && Date.now()-Date.parse(r.createdAt) < 259200000 : Date.now()-Date.parse(r.createdAt) >= 259200000)) && (!filter.search || `${r.reference} ${r.patientName} ${r.summary}`.toLowerCase().includes(filter.search.toLowerCase()))).sort((a, b) => b.createdAt.localeCompare(a.createdAt)); return rows.map(r => this.requestView(r, actor)); }
     private requestView(r: ClinicRequest, actor: Actor) { return { ...r, messages: r.messages.filter(m => actor.kind === 'staff' || !m.private) }; }
     async request(actor: Actor, id: string) { return this.requestView(this.requestAccess(await this.store.read(), actor, id), actor); }
     async updateRequest(actor: Actor, id: string, key: string, data: {
@@ -396,9 +386,32 @@ export class ClinicService {
             return this.requestView(r, actor);
         });
     }
-    async patientHistory(actor: Actor, id: string) { const l = await this.store.read(); if (actor.kind === 'staff')
-        staff(actor, ['reception', 'clinical', 'manager', 'records']); const p = patientAccess(l, actor, id); if (actor.kind === 'staff' && actor.role === 'clinical' && !l.appointments.some(a => a.patientId === id && a.doctorId === actor.doctorId))
-        throw new ClinicError(404, 'NOT_FOUND', 'Patient not found.'); await this.recordView(actor, id); return { patient: { id: p.id, name: p.name, ...(actor.role === 'reception' ? { contact: p.contact } : {}) }, appointments: actor.role === 'records' ? [] : await this.appointments(actor, { patientId: id }), requests: await this.requests(actor, { patientId: id }) }; }
+    // Single ledger read with zero write/CAS mutation on GET. Append-only view audit lands with V2 collection split.
+    async patientHistory(actor: Actor, id: string) {
+        if (actor.kind === 'guest')
+            throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify identity to open patient records.');
+        const l = await this.store.read();
+        if (actor.kind === 'staff')
+            staff(actor, ['reception', 'clinical', 'manager', 'records']);
+        const p = patientAccess(l, actor, id);
+        if (actor.kind === 'staff' && actor.role === 'clinical' && !l.appointments.some(a => a.patientId === id && a.doctorId === actor.doctorId))
+            throw new ClinicError(404, 'NOT_FOUND', 'Patient not found.');
+        const appointments = actor.role === 'records'
+            ? []
+            : l.appointments
+                .filter(a => a.patientId === id && (actor.kind !== 'staff' || actor.role !== 'clinical' || a.doctorId === actor.doctorId))
+                .sort((a, b) => a.start.localeCompare(b.start))
+                .map(a => appointmentView(a, actor));
+        const requests = l.requests
+            .filter(r => r.patientId === id && canAccessRequest(l, actor, r))
+            .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+            .map(r => this.requestView(r, actor));
+        return {
+            patient: { id: p.id, name: p.name, ...(actor.kind === 'staff' && actor.role === 'reception' ? { contact: p.contact } : {}) },
+            appointments,
+            requests,
+        };
+    }
     async recordView(actor: Actor, id: string) { return mutateLedger(this.store, l => { event(l, actor, 'record_viewed', { recordId: id }); }); }
     async analytics(actor: Actor, filter: Record<string, string> = {}) {
         staff(actor, ['manager']);

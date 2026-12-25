@@ -4,8 +4,7 @@ import { hash } from './auth';
 import { ClinicService } from './clinic-service';
 import { Actor, BookingDraft, ClinicError, ClinicRequest, RequestCategory, Slot } from './types';
 import { clinicDate, dateLabel, validDate } from './time';
-import { immediateHelpWords, isGuidedConfirmation } from './guided-booking';
-import { infer, requestedBookingTime } from './assistant';
+import { immediateHelpWords, isExplicitBookingConfirmation, infer, requestedBookingTime } from './intake-helpers';
 
 export type ConversationMode = 'appointment' | 'request';
 export interface RequestIntake {
@@ -211,7 +210,7 @@ export class ClinicConversation {
         }
         if (name === 'confirm_action') {
             const review = this.review;
-            const explicit = this.mode === 'appointment' ? isGuidedConfirmation(heard) : isRequestConfirmation(heard);
+            const explicit = this.mode === 'appointment' ? isExplicitBookingConfirmation(heard) : isRequestConfirmation(heard);
             if (!review || !review.armed || review.expires < Date.now() || review.version !== draft.version || !explicit) return { status: 'not_confirmed', instruction: 'An audible current review and a separate explicit yes/confirm are required. Nothing was saved.' };
             review.armed = false;
             if (this.mode === 'appointment') {
@@ -230,7 +229,8 @@ export class ClinicConversation {
     }
 }
 export function isRequestConfirmation(text: string) {
-    return isGuidedConfirmation(text) || /^(?:yes[, ]+(?:submit(?: it| the request)?|please submit)|submit(?: it| the (?:request|ticket))|confirm(?: the)? (?:request|ticket)|haan[, ]+(?:bhej do|submit karo)|हाँ[, ]+(?:भेज दो|सबमिट करो))[.!?।]*$/iu.test(text.trim());
+    const value = text.normalize('NFKC').trim().replace(/[.!?।,]+$/u, '').replace(/\s+/g, ' ').toLowerCase();
+    return /^(?:(?:yes|haan|han|हाँ|हां)[, ]+(?:please[, ]+)?(?:submit(?: it| the request| the ticket)?|confirm(?: the)? (?:request|ticket)|bhej do|submit karo|भेज दो|सबमिट करो)|submit(?: it| the (?:request|ticket))|confirm(?: the)? (?:request|ticket))$/iu.test(value);
 }
 
 /** Disclosed offline typed fallback: accept details in any order rather than forcing a questionnaire. */
@@ -240,9 +240,9 @@ export async function conversationalBookingTurn(service: ClinicService, actor: A
     const events: Record<string, unknown>[] = [];
     const conversation = new ClinicConversation(service, actor, id, 'appointment', event => events.push(event));
     const run = async (name: string, args: unknown) => { const result = await conversation.execute(name, args, text, draft.version); draft = await service.draft(actor, id); return result; };
-    const finish = (message: string, extra: Record<string, unknown> = {}) => ({ draft, message, step: draft.review ? 'review' : !draft.patientId ? 'patient' : !draft.provenance.doctorId ? 'visit' : 'time', mode: 'typed_intake', ...extra });
+    const finish = (message: string, extra: { immediateHelp?: boolean; slots?: Slot[]; review?: boolean; appointment?: import('./types').Appointment } = {}) => ({ draft, message, step: draft.review ? 'review' : !draft.patientId ? 'patient' : !draft.provenance.doctorId ? 'visit' : 'time', mode: 'typed_intake', ...extra });
     if (immediateHelpWords.test(text) || draft.immediateHelpPaused) { const result = await run('clinic_context', {}); return finish(String(result.message), { immediateHelp: true }); }
-    if (draft.review && isGuidedConfirmation(text)) {
+    if (draft.review && isExplicitBookingConfirmation(text)) {
         const appointment = await service.confirm(actor, id, draft.review.token, `typed-${draft.review.token}`, true);
         return finish(`Your appointment is confirmed. Reference ${appointment.reference}.`, { appointment });
     }

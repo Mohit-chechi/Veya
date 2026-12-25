@@ -8,7 +8,7 @@ import { ClinicAuth, MemoryAuthStore, hash } from '../../services/clinic/auth';
 import { ClinicVoiceBridge } from '../../services/clinic/voice-bridge';
 import { CLINIC_ID } from '../../services/clinic/defaults';
 import { addDays, clinicDate } from '../../services/clinic/time';
-import { isGuidedConfirmation } from '../../services/clinic/guided-booking';
+import { isExplicitBookingConfirmation } from '../../services/clinic/intake-helpers';
 import { type LiveSessionHandle, type OpenLiveSessionOptions } from '../../services/ai/gemini-live.service';
 
 class Socket extends EventEmitter {
@@ -138,8 +138,20 @@ async function main() {
     assert.ok(typed.draft.review);
     const confirmedTyped = await conversationalBookingTurn(service, actor, typedDraft.id, typed.draft.version, 'yes, confirm');
     assert.ok('appointment' in confirmedTyped);
-    assert.equal(isGuidedConfirmation('Yes, please confirm it'), true);
-    assert.equal(isGuidedConfirmation('yes but tomorrow'), false);
+    assert.equal(isExplicitBookingConfirmation('Yes, please confirm it'), true);
+    assert.equal(isExplicitBookingConfirmation('yes, confirm'), true);
+    assert.equal(isExplicitBookingConfirmation('haan, confirm karo'), true);
+    assert.equal(isExplicitBookingConfirmation('haan, confirm kar do'), true);
+    assert.equal(isExplicitBookingConfirmation('हाँ, कन्फर्म करो'), true);
+    assert.equal(isExplicitBookingConfirmation('yes'), false);
+    assert.equal(isExplicitBookingConfirmation('haan'), false);
+    assert.equal(isExplicitBookingConfirmation('han'), false);
+    assert.equal(isExplicitBookingConfirmation('okay'), false);
+    assert.equal(isExplicitBookingConfirmation('haan... ruko'), false);
+    assert.equal(isExplicitBookingConfirmation('haan nahi'), false);
+    assert.equal(isExplicitBookingConfirmation('हाँ'), false);
+    assert.equal(isExplicitBookingConfirmation('हां'), false);
+    assert.equal(isExplicitBookingConfirmation('yes but tomorrow'), false);
     console.log('✓ Disclosed typed fallback accepts name, age, doctor and earliest time together');
 
     // Exercise provider-tool audio delivery and browser playback acknowledgements without credentials.

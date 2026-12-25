@@ -348,7 +348,7 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
               <p>
                 <Phone size={15} />
                 <span className="tabular-nums">
-                  {process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 4000 1234'}
+                  {process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 5550 0123'}
                 </span>
               </p>
               <p>
@@ -430,7 +430,7 @@ export function ErrorBox({
               Raise a request
             </Link>
             <span className="tabular-nums text-xs text-slate-600">
-              Reception: {process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 4000 1234'}
+              Reception: {process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 5550 0123'}
             </span>
           </>
         )}

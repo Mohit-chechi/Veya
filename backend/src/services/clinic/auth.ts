@@ -28,11 +28,29 @@ export interface AuthStore {
     consumeChallenge(id: string, codeHash: string): Promise<boolean>;
 }
 export class MongoAuthStore implements AuthStore {
+    private sessionIndexReady: Promise<unknown> | null = null;
+    private challengeIndexReady: Promise<unknown> | null = null;
+    private async ensureSessionIndex() {
+        if (!this.sessionIndexReady) {
+            this.sessionIndexReady = clinicDatabase()
+                .then(db => db.collection<Session>('sessions').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }))
+                .catch(err => { this.sessionIndexReady = null; throw err; });
+        }
+        await this.sessionIndexReady;
+    }
+    private async ensureChallengeIndex() {
+        if (!this.challengeIndexReady) {
+            this.challengeIndexReady = clinicDatabase()
+                .then(db => db.collection<Challenge>('challenges').createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }))
+                .catch(err => { this.challengeIndexReady = null; throw err; });
+        }
+        await this.challengeIndexReady;
+    }
     async session(id: string) { return (await clinicDatabase()).collection<Session>('sessions').findOne({ _id: id, expiresAt: { $gt: new Date() } }); }
-    async saveSession(s: Session) { const c = (await clinicDatabase()).collection<Session>('sessions'); await c.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }); await c.replaceOne({ _id: s._id }, s, { upsert: true }); }
+    async saveSession(s: Session) { await this.ensureSessionIndex(); const c = (await clinicDatabase()).collection<Session>('sessions'); await c.replaceOne({ _id: s._id }, s, { upsert: true }); }
     async deleteSession(id: string) { await (await clinicDatabase()).collection<Session>('sessions').deleteOne({ _id: id }); }
     async challenge(id: string) { return (await clinicDatabase()).collection<Challenge>('challenges').findOne({ _id: id }); }
-    async saveChallenge(c: Challenge) { const collection = (await clinicDatabase()).collection<Challenge>('challenges'); await collection.createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }); await collection.insertOne(c); }
+    async saveChallenge(c: Challenge) { await this.ensureChallengeIndex(); const collection = (await clinicDatabase()).collection<Challenge>('challenges'); await collection.insertOne(c); }
     async consumeChallenge(id: string, codeHash: string) { const c = (await clinicDatabase()).collection<Challenge>('challenges'); const good = await c.updateOne({ _id: id, used: false, attempts: { $lt: 5 }, expiresAt: { $gt: new Date() }, codeHash }, { $set: { used: true } }); if (!good.matchedCount)
         await c.updateOne({ _id: id, used: false }, { $inc: { attempts: 1 } }); return good.matchedCount === 1; }
 }
@@ -49,15 +67,44 @@ export class MemoryAuthStore implements AuthStore {
         return false; c.used = true; return true; }
 }
 export function cookieToken(req: Pick<Request, 'headers'>) { return req.headers.cookie?.split(';').map(s => s.trim()).find(s => s.startsWith(`${COOKIE}=`))?.slice(COOKIE.length + 1) || ''; }
+function isDemoAuthAllowed() {
+    if (process.env.NODE_ENV === 'production' || process.env.CURAAI_DEMO_AUTH === 'false')
+        return false;
+    const origin = process.env.FRONTEND_ORIGIN || '';
+    if (process.env.NODE_ENV !== 'test' && /^https:\/\/(?!localhost(?::|\/|$)|127\.0\.0\.1(?::|\/|$))/i.test(origin))
+        return false;
+    return true;
+}
 export class ClinicAuth {
-    constructor(public store: AuthStore = new MongoAuthStore(), public demo = process.env.NODE_ENV !== 'production' && process.env.CURAAI_DEMO_AUTH !== 'false') { }
-    async resolve(req: Pick<Request, 'headers'>): Promise<Actor | null> { return (await this.store.session(hash(cookieToken(req))))?.actor ?? null; }
-    async ensure(req: Request, res: Response): Promise<Actor> { const existing = await this.resolve(req); if (existing)
-        return existing; const token = randomBytes(32).toString('hex'); const actor: Actor = { id: randomBytes(16).toString('hex'), clinicId: CLINIC_ID, kind: 'guest' }; await this.store.saveSession({ _id: hash(token), actor, expiresAt: new Date(Date.now() + 86400000) }); this.setCookie(res, token); return actor; }
+    constructor(public store: AuthStore = new MongoAuthStore(), public demo = isDemoAuthAllowed()) {
+        if (this.demo && !['development', 'test', undefined, ''].includes(process.env.NODE_ENV)) {
+            console.warn('[SECURITY] CURAAI_DEMO_AUTH is enabled outside development/test. Set NODE_ENV=production before deployment.');
+        }
+    }
+    async resolve(req: Pick<Request, 'headers'>): Promise<Actor | null> {
+        const token = cookieToken(req);
+        if (!token) return null;
+        return (await this.store.session(hash(token)))?.actor ?? null;
+    }
+    async ensureWithToken(req: Request, res: Response): Promise<{ actor: Actor; token: string }> {
+        const existingToken = cookieToken(req);
+        if (existingToken) {
+            const existing = (await this.store.session(hash(existingToken)))?.actor ?? null;
+            if (existing) return { actor: existing, token: existingToken };
+        }
+        const token = randomBytes(32).toString('hex');
+        const actor: Actor = { id: randomBytes(16).toString('hex'), clinicId: CLINIC_ID, kind: 'guest' };
+        await this.store.saveSession({ _id: hash(token), actor, expiresAt: new Date(Date.now() + 86400000) });
+        this.setCookie(res, token);
+        return { actor, token };
+    }
+    async ensure(req: Request, res: Response): Promise<Actor> {
+        return (await this.ensureWithToken(req, res)).actor;
+    }
     private setCookie(res: Response, token: string) { res.cookie(COOKIE, token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: 86400000 }); }
     async startChallenge(req: Request, res: Response, contact: string) {
-        await this.ensure(req, res);
-        const sessionId = hash(cookieToken(req) || this.responseToken(res));
+        const { token } = await this.ensureWithToken(req, res);
+        const sessionId = hash(token);
         const code = String(randomInt(100000, 1000000));
         const id = randomBytes(16).toString('hex');
         const normalized = contact.trim().toLowerCase();
@@ -71,8 +118,7 @@ export class ClinicAuth {
         }
         return { challengeId: id, expiresInSeconds: 600, demo: this.demo, ...(this.demo ? { demoCode: code } : {}) };
     }
-    private responseToken(res: Response) { const cookie = res.getHeader('Set-Cookie'); const text = Array.isArray(cookie) ? cookie[0] : String(cookie); return text.split(';')[0].split('=')[1] || ''; }
-    async verify(req: Request, res: Response, id: string, code: string) { const challenge = await this.store.challenge(id); const sessionId = hash(cookieToken(req)); if (!challenge || challenge.sessionId !== sessionId || !(await this.store.consumeChallenge(id, hash(`${id}:${code}`))))
+    async verify(req: Request, res: Response, id: string, code: string) { const challenge = await this.store.challenge(id); const token = cookieToken(req); const sessionId = token ? hash(token) : ''; if (!sessionId || !challenge || challenge.sessionId !== sessionId || !(await this.store.consumeChallenge(id, hash(`${id}:${code}`))))
         throw new ClinicError(400, 'INVALID_CODE', 'That code is incorrect, expired, or already used. Request a new code.'); const current = await this.store.session(sessionId); if (!current)
         throw new ClinicError(401, 'SESSION_EXPIRED', 'Please start verification again.'); const actor: Actor = { id: `patient-${hash(`${CLINIC_ID}:${challenge.contact}`).slice(0, 24)}`, clinicId: CLINIC_ID, kind: 'patient', contact: challenge.contact }; const newToken = randomBytes(32).toString('hex'); await this.store.saveSession({ _id: hash(newToken), actor, expiresAt: new Date(Date.now() + 86400000) }); await this.store.deleteSession(sessionId); this.setCookie(res, newToken); return { actor, previousOwnerId: current.actor.id }; }
     async signIn(req: Request, res: Response, email: string, password: string) {
