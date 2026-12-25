@@ -8,6 +8,7 @@
     "build": "npm --prefix backend run build && npm --prefix frontend run build",
     "test:backend": "npm --prefix backend run test:wav && npm --prefix backend run test:ai && npm --prefix backend run test:session && npm --prefix backend run test:clinic && npm --prefix backend run test:clinic:http && npm --prefix backend run test:clinic:voice && npm --prefix backend run test:clinic:conversation && npm --prefix backend run test:clinic:extended && npm --prefix backend run test:clinic:security && npm --prefix backend run test:slot-locks && npm --prefix backend run test:clinic:companion",
     "test:frontend": "npm --prefix frontend run test:worklet && npm --prefix frontend run test:pcm && npm --prefix frontend run test:lifecycle && npm --prefix frontend run test:streaming",
+    "test:e2e": "npm --prefix frontend run test:e2e",
     "test": "npm run test:backend && npm run test:frontend",
     "seed": "npm --prefix backend run seed"
   }

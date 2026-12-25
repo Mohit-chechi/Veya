@@ -176,8 +176,26 @@ export function PatientBodyMap() {
   }, [actor]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (actor?.kind !== 'patient') return;
+    let active = true;
+    void Promise.all([
+      api<PatientConcern[]>('/companion/concerns'),
+      api<Patient[]>('/patients'),
+    ])
+      .then(([c, p]) => {
+        if (!active) return;
+        setConcerns(c);
+        setPatients(p);
+        setPatientId(prev => (p.some(x => x.id === prev) ? prev : p[0]?.id || ''));
+        setError('');
+      })
+      .catch(e => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load body map.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [actor]);
 
   const counts = useMemo(() => {
     const map = new Map<string, number>();
@@ -479,8 +497,25 @@ export function PatientBodyRegion({ slug }: { slug: string }) {
   }, [actor, meta]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (actor?.kind !== 'patient' || !meta) return;
+    let active = true;
+    void Promise.all([
+      api<PatientConcern[]>(`/companion/concerns?regionTag=${encodeURIComponent(meta.tag)}`),
+      api<Appointment[]>('/appointments'),
+    ])
+      .then(([c, a]) => {
+        if (!active) return;
+        setConcerns(c);
+        setAppointments(a.filter(visit => visit.bodyAreas.includes(meta.tag)));
+        setError('');
+      })
+      .catch(e => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load region details.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [actor, meta]);
 
   if (loading) return <PageLoading />;
   if (actor?.kind !== 'patient') return <VerifyGate returnTo={`/my/body-map/${slug}`} title="Region Notes" />;
@@ -920,8 +955,21 @@ export function PatientPrivacyPage() {
   }, [actor]);
 
   useEffect(() => {
-    void load();
-  }, [load]);
+    if (actor?.kind !== 'patient') return;
+    let active = true;
+    void api<PrivacySummary>('/companion/privacy')
+      .then(result => {
+        if (!active) return;
+        setData(result);
+        setError('');
+      })
+      .catch(e => {
+        if (active) setError(e instanceof Error ? e.message : 'Could not load privacy center.');
+      });
+    return () => {
+      active = false;
+    };
+  }, [actor]);
 
   if (loading) return <PageLoading />;
   if (actor?.kind !== 'patient') return <VerifyGate returnTo="/my/privacy" title="Privacy & Sharing" />;

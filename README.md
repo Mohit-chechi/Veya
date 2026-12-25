@@ -73,6 +73,14 @@ npm run build          # Production build for backend & frontend
 npm run test:backend   # Offline backend suites incl. 6 security tests & V2 slot locks
 npm run test:frontend  # Offline AudioWorklet, PCM resampler, lifecycle & streaming tests
 npm test               # Runs test:backend + test:frontend
+npm run test:e2e       # Playwright E2E across public, OTP + V2 companion, and 5 staff roles
+```
+
+Generate a production staff account hash (`CURAAI_STAFF_ACCOUNTS`):
+
+```powershell
+$env:STAFF_PASSWORD = "replace-with-strong-12+-char-password"
+npm --prefix backend run staff:hash -- --email desk@clinic.in --role reception
 ```
 
 Optional MongoDB integration verification (uses isolated temporary databases and drops them cleanly):
