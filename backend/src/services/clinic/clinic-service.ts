@@ -130,7 +130,7 @@ export class ClinicService {
         });
     }
     async latestDraft(actor: Actor) { scoped(actor); const l = await this.store.read(); return l.drafts.filter(d => d.ownerId === actor.id && d.expiresAt > now() && d.purpose !== 'request').at(-1) ?? null; }
-    async patchDraft(actor: Actor, id: string, version: number, patch: Partial<BookingDraft>, origin: 'patient' | 'assistant' = 'patient') {
+    async patchDraft(actor: Actor, id: string, version: number, patch: Partial<Omit<BookingDraft, 'patientAge'>> & { patientAge?: number | null }, origin: 'patient' | 'assistant' = 'patient') {
         return mutateLedger(this.store, l => {
             const d = draftAccess(l, actor, id);
             if (d.appointmentId)
@@ -150,7 +150,11 @@ export class ClinicService {
                     else if (value !== 'ai_web')
                         continue;
                 }
-                (d as unknown as Record<string, unknown>)[key] = value;
+                if (key === 'patientAge' && value === null) {
+                    delete d.patientAge;
+                } else {
+                    (d as unknown as Record<string, unknown>)[key] = value;
+                }
                 d.provenance[key] = origin;
             }
             if (d.patientAge !== undefined && (!Number.isInteger(d.patientAge) || d.patientAge < 0 || d.patientAge > 120))

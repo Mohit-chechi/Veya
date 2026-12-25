@@ -8,6 +8,7 @@ import { ClinicAuth, clinicAuth } from './auth';
 import { ClinicService, clinicService } from './clinic-service';
 import { Actor, ClinicError } from './types';
 import { immediateHelpWords } from './intake-helpers';
+import { logger } from '../../utils/logger';
 import { OpenLiveSessionOptions, LiveSessionHandle, openGeminiLiveSession } from '../ai/gemini-live.service';
 import {
     APPOINTMENT_CONVERSATION_TOOLS,
@@ -41,6 +42,7 @@ interface ClinicConnection {
     controlTimes: number[];
     audioTimes: number[];
     timer?: NodeJS.Timeout;
+    idleTimer?: NodeJS.Timeout;
     pending: Promise<void>;
     conversationMode: ConversationMode;
     conversation?: ClinicConversation;
@@ -64,7 +66,8 @@ export class ClinicVoiceBridge {
     constructor(
         public service: ClinicService = clinicService,
         public auth: ClinicAuth = clinicAuth,
-        public open: (o: OpenLiveSessionOptions) => Promise<LiveSessionHandle> = openGeminiLiveSession
+        public open: (o: OpenLiveSessionOptions) => Promise<LiveSessionHandle> = openGeminiLiveSession,
+        public idleTimeoutMs: number = 90_000
     ) {}
 
     async connect(ws: VoiceSocket, req: IncomingMessage) {
@@ -99,6 +102,20 @@ export class ClinicVoiceBridge {
 
     private send(ws: WebSocket, value: unknown) {
         if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify(value));
+    }
+
+    private touchIdle(ws: VoiceSocket, c: ClinicConnection) {
+        if (c.closed || this.idleTimeoutMs <= 0) return;
+        if (c.idleTimer) clearTimeout(c.idleTimer);
+        c.idleTimer = setTimeout(() => {
+            if (c.closed) return;
+            this.send(ws, {
+                type: 'clinic.error',
+                message: 'Voice paused after inactivity. Your booking choices are kept.',
+            });
+            void this.service.recordEvent(c.actor, 'voice_failed', c.draftId, 'idle_timeout').catch(() => {});
+            void this.close(ws);
+        }, this.idleTimeoutMs);
     }
 
     private async validActor(c: ClinicConnection) {
@@ -180,8 +197,22 @@ export class ClinicVoiceBridge {
 
     private handleConversationMessage(ws: VoiceSocket, c: ClinicConnection, provider: LiveServerMessage) {
         const epoch = c.generation;
+        const usage = provider.usageMetadata;
+        if (usage) {
+            logger.info(
+                {
+                    event: 'clinic_voice_usage',
+                    mode: c.conversationMode,
+                    promptTokens: usage.promptTokenCount ?? 0,
+                    responseTokens: usage.responseTokenCount ?? 0,
+                    totalTokens: usage.totalTokenCount ?? 0,
+                },
+                'Clinic voice token usage (metadata only)'
+            );
+        }
         const content = provider.serverContent;
         if (content?.inputTranscription?.text) {
+            this.touchIdle(ws, c);
             if (!c.heard) c.inputRevision = c.revision;
             c.heard = (c.heard + content.inputTranscription.text).slice(-1500);
             c.lastHeard = c.heard;
@@ -209,6 +240,7 @@ export class ClinicVoiceBridge {
         }
         const calls = provider.toolCall?.functionCalls;
         if (calls?.length) {
+            this.touchIdle(ws, c);
             const expectedRevision = c.inputRevision ?? c.revision;
             const expectedRequestRevision = c.conversation?.request.version;
             const confirmationReady = c.conversation?.readyForConfirmation();
@@ -277,6 +309,7 @@ export class ClinicVoiceBridge {
             this.send(ws, { type: 'audio.interrupted', streamId: c.streamId });
         }
         if (content.outputTranscription?.text) {
+            this.touchIdle(ws, c);
             c.said = (c.said + content.outputTranscription.text).slice(-2500);
             this.send(ws, { type: 'clinic.assistant', text: c.said });
         }
@@ -284,6 +317,7 @@ export class ClinicVoiceBridge {
             c.naturalSpeech.audio = true;
         }
         if (content.turnComplete) {
+            this.touchIdle(ws, c);
             const speech = c.naturalSpeech;
             if (speech?.requested && !speech.done && !speech.cancelled) {
                 clearTimeout(speech.timer);
@@ -405,6 +439,7 @@ export class ClinicVoiceBridge {
                 if (c.closed) return;
                 await this.service.recordEvent(c.actor, 'voice_started', c.draftId);
                 this.send(ws, { type: 'audio.ready', streamId: c.streamId, format: f });
+                this.touchIdle(ws, c);
                 c.timer = setTimeout(() => {
                     this.send(ws, { type: 'clinic.error', message: 'Voice ended after ten minutes. Your draft is kept.' });
                     void this.close(ws);
@@ -412,6 +447,7 @@ export class ClinicVoiceBridge {
                 return;
             }
             if (msg.type === 'clinic.sync' && c.session) {
+                this.touchIdle(ws, c);
                 c.conversation?.invalidate();
                 clearTimeout(c.naturalSpeech?.timer);
                 c.naturalSpeech = undefined;
@@ -427,6 +463,7 @@ export class ClinicVoiceBridge {
                 return;
             }
             if (msg.type === 'clinic.text' && c.session) {
+                this.touchIdle(ws, c);
                 const text = z.string().trim().min(1).max(1000).parse(msg.text);
                 c.toolHeard = text;
                 c.lastHeard = text;
@@ -435,6 +472,7 @@ export class ClinicVoiceBridge {
                 return;
             }
             if (msg.type === 'clinic.review') {
+                this.touchIdle(ws, c);
                 const draft = await this.service.draft(c.actor, c.draftId);
                 if (c.actor.kind !== 'patient' || !draft.review || draft.review.token !== msg.token || draft.review.version !== draft.version)
                     throw new ClinicError(409, 'REVIEW_REQUIRED', 'Verify identity and review the current details first.');
@@ -446,6 +484,7 @@ export class ClinicVoiceBridge {
                 return;
             }
             if (msg.type === 'clinic.arm_confirmation') {
+                this.touchIdle(ws, c);
                 const speech = c.naturalSpeech;
                 if (speech && !speech.cancelled && speech.done && speech.audio && msg.token === speech.token && msg.speechId === speech.id) {
                     c.heard = '';
@@ -503,6 +542,7 @@ export class ClinicVoiceBridge {
         c.naturalSpeech = undefined;
         c.conversation?.invalidate();
         if (c.timer) clearTimeout(c.timer);
+        if (c.idleTimer) clearTimeout(c.idleTimer);
         c.controller.abort();
         try {
             await c.session?.close();

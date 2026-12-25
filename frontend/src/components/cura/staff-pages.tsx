@@ -16,6 +16,9 @@ import {
   Inbox,
   Users,
   Check,
+  Copy,
+  Download,
+  Printer,
   ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
@@ -407,6 +410,47 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
   const [busy, setBusy] = useState(true);
   const [selected, setSelected] = useState('');
   const [page, setPage] = useState(1);
+  const [nowMinutes, setNowMinutes] = useState<number>(() => istMinutesNow());
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNowMinutes(istMinutesNow()), 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+
+  function exportCsv() {
+    const escape = (value: unknown) => {
+      const s = String(value ?? '');
+      return /[",\n\r]/.test(s) ? `"${s.replaceAll('"', '""')}"` : s;
+    };
+    const header = ['Reference', 'Date', 'Start (IST)', 'End (IST)', 'Patient', 'Doctor', 'Visit type', 'Source', 'Status'];
+    const lines = [
+      header.join(','),
+      ...rows.map(a =>
+        [
+          a.reference,
+          a.date,
+          formatTime(a.start),
+          formatTime(a.end),
+          a.patientName,
+          clinic?.doctors.find(d => d.id === a.doctorId)?.name || a.doctorId,
+          label(a.visitType),
+          label(a.source),
+          label(a.status),
+        ]
+          .map(escape)
+          .join(',')
+      ),
+    ];
+    const blob = new Blob([lines.join('\r\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `veya-appointments-${date}.csv`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }
 
   const load = useCallback(async () => {
     setBusy(true);
@@ -518,6 +562,11 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
           ))}
         </select>
         <span>{rows.length} matching records</span>
+        {view === 'list' && rows.length > 0 && (
+          <button type="button" className="btn outline small" onClick={exportCsv}>
+            <Download size={14} /> Export CSV
+          </button>
+        )}
         <button type="button" className="btn quiet small" onClick={() => void load()}>
           Refresh
         </button>
@@ -565,11 +614,66 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
                 <span key={i}>{`${i + 8}:00`}</span>
               ))}
             </div>
-            {(view === 'week' ? days : doctors).map(column => (
+            {(view === 'week' ? days : doctors).map(column => {
+              const colDoctor = typeof column === 'string' ? null : column;
+              const colDate = typeof column === 'string' ? column : date;
+              const isToday = colDate === localDate();
+              const showNowLine = isToday && nowMinutes >= 480 && nowMinutes <= 1200;
+              const nowTop = ((nowMinutes - 480) / 60) * 68;
+              const dayOfWeek = new Date(`${colDate}T12:00:00Z`).getUTCDay();
+              const docWorksToday = colDoctor ? colDoctor.days.includes(dayOfWeek) && !clinic?.holidays.includes(colDate) : true;
+              const toMins = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
+              const closedRanges: Array<{ start: number; end: number }> = [];
+              if (colDoctor) {
+                if (!docWorksToday) {
+                  closedRanges.push({ start: 480, end: 1200 });
+                } else {
+                  let cursor = 480;
+                  for (const h of [...colDoctor.hours].sort((a, b) => a.start.localeCompare(b.start))) {
+                    const hs = Math.max(480, toMins(h.start));
+                    const he = Math.min(1200, toMins(h.end));
+                    if (hs > cursor) closedRanges.push({ start: cursor, end: hs });
+                    cursor = Math.max(cursor, he);
+                  }
+                  if (cursor < 1200) closedRanges.push({ start: cursor, end: 1200 });
+                }
+              }
+              return (
               <div className="calendar-column" key={typeof column === 'string' ? column : column.id}>
                 {Array.from({ length: 12 }, (_, i) => (
-                  <div className="hour-line" key={i} />
+                  actor?.role === 'reception' ? (
+                    <Link
+                      key={i}
+                      href={`/staff/appointments/new?date=${encodeURIComponent(colDate)}${colDoctor ? `&doctorId=${encodeURIComponent(colDoctor.id)}` : ''}`}
+                      className="hour-line block hover:bg-[#EFF6FF]/60 transition-colors"
+                      aria-label={`New booking on ${formatDate(colDate, true)}${colDoctor ? ` with ${colDoctor.name}` : ''}`}
+                    />
+                  ) : (
+                    <div className="hour-line" key={i} />
+                  )
                 ))}
+                {closedRanges.map((r, idx) => (
+                  <div
+                    key={`closed-${idx}`}
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-x-0 bg-[#F1F5F9]/80 border-y border-[#E2E8F0]"
+                    style={{
+                      top: ((r.start - 480) / 60) * 68,
+                      height: ((r.end - r.start) / 60) * 68,
+                      backgroundImage: 'repeating-linear-gradient(-45deg, transparent, transparent 6px, rgba(148,163,184,0.16) 6px, rgba(148,163,184,0.16) 7px)',
+                    }}
+                  />
+                ))}
+                {showNowLine && (
+                  <div
+                    aria-label="Current time IST"
+                    className="pointer-events-none absolute inset-x-0 z-10 flex items-center"
+                    style={{ top: nowTop }}
+                  >
+                    <span className="h-2 w-2 -ml-1 rounded-full bg-[#2563EB]" />
+                    <span className="h-[2px] flex-1 bg-[#2563EB]" />
+                  </div>
+                )}
                 {rows
                   .filter(a => (typeof column === 'string' ? a.date === column : a.doctorId === column.id))
                   .map(a => {
@@ -588,15 +692,17 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
                           minute: '2-digit',
                         }).format(new Date(a.start))
                       );
+                    const durationMs = Date.parse(a.end) - Date.parse(a.start);
+                    const compact = durationMs <= 35 * 60_000;
                     const top = ((mins - 480) / 60) * 68;
                     return (
                       <button
                         type="button"
                         key={a.id}
-                        className={`calendar-event ${a.status}`}
+                        className={`calendar-event ${a.status}${compact ? ' compact' : ''}`}
                         style={{
                           top,
-                          height: Math.max(32, ((Date.parse(a.end) - Date.parse(a.start)) / 3600000) * 68 - 2),
+                          height: Math.max(32, (durationMs / 3600000) * 68 - 2),
                           borderLeftColor: clinic?.doctors.find(d => d.id === a.doctorId)?.color,
                         }}
                         onClick={() => setSelected(a.id)}
@@ -610,7 +716,8 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
                     );
                   })}
               </div>
-            ))}
+              );
+            })}
           </div>
         </div>
       )}
@@ -750,6 +857,8 @@ export function StaffSettings() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [tab, setTab] = useState<'settings' | 'poster'>('settings');
+  const [copiedUrl, setCopiedUrl] = useState('');
 
   useEffect(() => {
     if (clinic) setForm(structuredClone(clinic));
@@ -757,17 +866,102 @@ export function StaffSettings() {
 
   if (!form) return <PageLoading />;
 
+  const origin = typeof window !== 'undefined' ? window.location.origin : '';
+  const bookingUrl = `${origin}/book`;
+  const assistantUrl = `${origin}/assistant`;
+
+  function copyLink(url: string) {
+    void navigator.clipboard?.writeText(url).then(() => {
+      setCopiedUrl(url);
+      window.setTimeout(() => setCopiedUrl(prev => (prev === url ? '' : prev)), 2000);
+    });
+  }
+
   return (
     <>
-      <div className="staff-page-heading">
+      <div className="staff-page-heading print:hidden">
         <div>
           <span className="eyebrow">Clinic source of truth</span>
           <h1>Clinic settings</h1>
           <p>Published details, doctors, and the rules behind every booking.</p>
         </div>
-        <SlidersHorizontal size={26} aria-hidden="true" />
+        <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1" role="tablist" aria-label="Settings sections">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'settings'}
+              onClick={() => setTab('settings')}
+              className={tab === 'settings' ? 'rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white' : 'rounded-full px-3 py-1 text-xs font-medium text-[#475569]'}
+            >
+              Configuration
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === 'poster'}
+              onClick={() => setTab('poster')}
+              className={tab === 'poster' ? 'rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white' : 'rounded-full px-3 py-1 text-xs font-medium text-[#475569]'}
+            >
+              Printable desk card
+            </button>
+          </div>
+          <SlidersHorizontal size={22} aria-hidden="true" className="text-[#64748B]" />
+        </div>
       </div>
 
+      {tab === 'poster' ? (
+        <section className="mx-auto max-w-2xl space-y-5 rounded-3xl border border-[#E2E8F0] bg-white p-8 print:border-0 print:shadow-none">
+          <div className="flex items-start justify-between gap-4 border-b border-[#E2E8F0] pb-5">
+            <div>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#2563EB]">Veya Reception Desk Card</p>
+              <h2 className="mt-1 font-display text-3xl font-bold text-[#0F172A]">{form.name}</h2>
+              <p className="mt-1 text-sm text-[#475569]">{form.tagline}</p>
+            </div>
+            <button type="button" className="btn outline small print:hidden" onClick={() => window.print()}>
+              <Printer size={15} /> Print A4 card
+            </button>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            {[
+              { title: 'Book online (no voice)', url: bookingUrl, desc: 'Pick a listed doctor, date, and available IST slot directly.' },
+              { title: 'Talk to Veya (voice / Hinglish)', url: assistantUrl, desc: 'Hands-free appointment booking. Raw audio is never saved.' },
+            ].map(item => (
+              <div key={item.url} className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#2563EB]">{item.title}</p>
+                <p className="mt-1 text-xs text-[#475569]">{item.desc}</p>
+                <p className="mt-3 break-all rounded-lg border border-[#E2E8F0] bg-white px-3 py-2 font-mono text-xs text-[#0F172A]">
+                  {item.url}
+                </p>
+                <button type="button" className="btn quiet small mt-2 print:hidden" onClick={() => copyLink(item.url)}>
+                  <Copy size={13} /> {copiedUrl === item.url ? 'Copied link' : 'Copy URL'}
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-3 rounded-2xl border border-[#E2E8F0] p-4 text-sm text-[#334155] sm:grid-cols-2">
+            <div>
+              <p className="text-xs font-semibold uppercase text-[#64748B]">Hours</p>
+              <p className="mt-1">{form.hoursLabel}</p>
+            </div>
+            <div>
+              <p className="text-xs font-semibold uppercase text-[#64748B]">Reception</p>
+              <p className="mt-1 font-medium text-[#0F172A]">{form.phone}</p>
+              <p className="text-xs text-[#64748B]">{form.address}</p>
+            </div>
+          </div>
+
+          <div className="rounded-2xl border border-[#FECACA] bg-[#FEF2F2] p-4 text-xs text-[#991B1B]">
+            <strong className="font-semibold">Emergency notice:</strong> For urgent symptoms, severe pain, or breathing trouble, call <strong>112</strong> immediately rather than booking online.
+          </div>
+
+          <p className="text-[11px] text-[#64748B]">
+            {form.demo ? 'Demo clinic configuration — replace contact details and attach a clinic-owned QR image before placing at a live reception desk.' : 'Attach a verified clinic QR code linking to the URLs above when printing for reception.'}
+          </p>
+        </section>
+      ) : (
       <form
         className="settings-form"
         onSubmit={e => {
@@ -989,6 +1183,14 @@ export function StaffSettings() {
           {busy ? 'Saving…' : 'Save clinic settings'}
         </button>
       </form>
+      )}
     </>
   );
+}
+
+function istMinutesNow(): number {
+  const now = new Date();
+  const h = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(now));
+  const m = Number(new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kolkata', minute: '2-digit' }).format(now));
+  return h * 60 + m;
 }

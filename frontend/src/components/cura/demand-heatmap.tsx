@@ -7,7 +7,7 @@ interface Cell {
   count: number;
 }
 
-/** Single-hue obsidian magnitude grid; values remain visible and every cell opens its source events. */
+/** Single-hue Royal Blue magnitude grid; values remain visible and every cell opens its source events. */
 export function DemandHeatmap({
   rows,
   href,
@@ -44,8 +44,8 @@ export function DemandHeatmap({
                       <Link
                         href={href(d, h)}
                         style={{
-                          background: count ? `rgba(11, 11, 12, ${0.12 + 0.8 * ratio})` : '#F4F3F0',
-                          color: ratio > 0.45 ? '#FFFFFF' : '#0B0B0C',
+                          background: count ? `rgba(37, 99, 235, ${0.12 + 0.82 * ratio})` : '#F1F5F9',
+                          color: ratio > 0.45 ? '#FFFFFF' : '#0F172A',
                         }}
                         aria-label={`${day}, ${h}:00 IST: ${count} drafts started, open records`}
                         title={`${day} ${h}:00 · ${count} drafts`}

@@ -45,7 +45,7 @@ input:focus,
 select:focus,
 textarea:focus {
   border-color: var(--primary);
-  box-shadow: 0 0 0 3px rgba(11, 11, 12, 0.10);
+  box-shadow: 0 0 0 3px rgba(37, 99, 235, 0.14);
   outline: none;
 }
 
@@ -2204,7 +2204,7 @@ p {
 
 .hour-line {
   height: 68px;
-  border-bottom: 1px solid #E8E7E2;
+  border-bottom: 1px solid #E2E8F0;
   position: relative;
 }
 
@@ -2218,26 +2218,44 @@ p {
 
 .calendar-event {
   position: absolute;
+  z-index: 2;
   left: 5px;
   right: 5px;
   display: flex;
   flex-direction: column;
+  justify-content: center;
   border-radius: 7px;
   background: var(--accent);
-  border: 1px solid #DDDCD6;
+  border: 1px solid #E2E8F0;
   border-left: 3px solid var(--primary);
   text-align: left;
-  padding: 6px 8px;
-  gap: 2px;
+  padding: 5px 8px;
+  gap: 1px;
   overflow: hidden;
   color: var(--foreground);
   box-shadow: var(--shadow-xs);
-  z-index: 2;
   min-height: 32px;
+}
+
+.calendar-event.compact {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 8px;
+  gap: 8px;
+}
+
+.calendar-event.compact small {
+  display: none;
+}
+
+.calendar-event.compact span {
+  flex-shrink: 0;
 }
 
 .calendar-event strong {
   font-size: 12px;
+  line-height: 1.2;
   font-weight: 600;
   white-space: nowrap;
   overflow: hidden;
@@ -2247,6 +2265,7 @@ p {
 .calendar-event span,
 .calendar-event small {
   font-size: 11px;
+  line-height: 1.2;
   color: var(--muted-foreground);
   white-space: nowrap;
   overflow: hidden;

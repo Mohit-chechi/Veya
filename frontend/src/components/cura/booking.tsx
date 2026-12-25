@@ -10,8 +10,9 @@ import { BookingDialog } from './booking-dialog';
 import { VerifyPage } from './auth-pages';
 const stepIndex = { patient: 0, visit: 1, time: 2, review: 3 } as const;
 const firstMessage = 'Hi, I’m Veya. Tell me who the visit is for, or the doctor and time you have in mind.';
-export function BookingPage({ doctorId, voice = false, reception = false, voiceFallback = false }: {
+export function BookingPage({ doctorId, initialDate, voice = false, reception = false, voiceFallback = false }: {
     doctorId?: string;
+    initialDate?: string;
     voice?: boolean;
     reception?: boolean;
     voiceFallback?: boolean;
@@ -28,6 +29,9 @@ export function BookingPage({ doctorId, voice = false, reception = false, voiceF
     const [contact, setContact] = useState('');
     const [note, setNote] = useState('');
     const noteDirty = useRef(false);
+    const [ageInput, setAgeInput] = useState('');
+    const ageTimer = useRef<number | null>(null);
+    const ageDirty = useRef(false);
     const [reviewing, setReviewing] = useState(false);
     const [saved, setSaved] = useState<Appointment | null>(null);
     const assistant = voice && !reception;
@@ -60,26 +64,30 @@ export function BookingPage({ doctorId, voice = false, reception = false, voiceF
     const loadPatients = useCallback(async () => { if (!actor || actor.kind === 'guest')
         return; setPatients(await api<Patient[]>('/patients')); }, [actor]);
     const accept = useCallback((d: Draft) => { draftRef.current = d; setDraft(d); if (d.immediateHelpPaused) setImmediateHelp(true); if (!noteDirty.current)
-        setNote(d.concern); }, []);
+        setNote(d.concern); if (!ageDirty.current)
+        setAgeInput(d.patientAge === undefined ? '' : String(d.patientAge)); }, []);
+    useEffect(() => () => { if (ageTimer.current) window.clearTimeout(ageTimer.current); }, []);
     useEffect(() => { if (loading || !actor || initialized.current)
         return; if (reception && actor.kind !== 'staff')
         return; initialized.current = true; void (async () => { try {
         let d = await api<Draft | null>('/drafts/current');
         if (!d || d.appointmentId || reception !== ['reception', 'walk_in'].includes(d.source) || (doctorId && doctorId !== d.doctorId))
             d = await api<Draft>('/drafts', { method: 'POST', body: { doctorId, reception } });
+        if (initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate) && d.date !== initialDate && !d.slot)
+            d = await api<Draft>(`/drafts/${d.id}`, { method: 'PATCH', body: { version: d.version, patch: { date: initialDate } } });
         accept(d);
         await loadPatients();
     }
     catch (e) {
         setError(e instanceof Error ? e.message : 'Could not start booking');
-    } })(); }, [loading, actor, reception, doctorId, accept, loadPatients]);
+    } })(); }, [loading, actor, reception, doctorId, initialDate, accept, loadPatients]);
     useEffect(() => { void loadPatients().catch(() => { }); }, [loadPatients, draft?.patientId]);
     useEffect(() => { if (!draft)
         return; const seq = ++slotsSeq.current; setSlotLoading(true); void api<Slot[]>(`/slots?doctorId=${draft.doctorId}&date=${draft.date}&visitType=${draft.visitType}`).then(s => { if (seq === slotsSeq.current)
         { setSlots(s); if (!s.length) void api('/events', { method: 'POST', body: { type: 'no_availability', recordId: draft.id, reason: 'no_slot' } }).catch(() => {}); } }).catch(e => { if (seq === slotsSeq.current)
         setError(e.message); }).finally(() => { if (seq === slotsSeq.current)
         setSlotLoading(false); }); }, [draft?.doctorId, draft?.date, draft?.visitType, slotRefresh]);
-    const patch = useCallback((values: Partial<Draft>) => { if (values.doctorId || values.date || values.visitType) { setMatching(null); setShowAll(false); } setReviewing(false); setError(''); pending.current = pending.current.catch(() => { }).then(async () => { const current = draftRef.current; if (!current)
+    const patch = useCallback((values: Partial<Omit<Draft, 'patientAge'>> & { patientAge?: number | null }) => { if (values.doctorId || values.date || values.visitType) { setMatching(null); setShowAll(false); } setReviewing(false); setError(''); pending.current = pending.current.catch(() => { }).then(async () => { const current = draftRef.current; if (!current)
         return; try {
         const updated = await api<Draft>(`/drafts/${current.id}`, { method: 'PATCH', body: { version: current.version, patch: values } });
         accept(updated);
@@ -301,7 +309,7 @@ export function BookingPage({ doctorId, voice = false, reception = false, voiceF
                 </div></section>
                 <section className="booking-step" hidden={assistant && step !== stepIndex.patient}><span className="step-number">{assistant ? 1 : 3}</span><div className="step-content"><div className="step-title"><h2>Patient details</h2></div>{!assistant && signedInAccount && <p className="field-note">{signedInAccount}</p>}
                     {actor?.kind === 'guest' ? <div className="verification-callout"><ShieldCheck size={21}/><div><h3>Sign in to save your visit</h3><p>Your choices stay here while you verify your email.</p><button type="button" className="btn outline" onClick={openVerification}>Verify my contact <ArrowRight size={16}/></button></div></div> : <><label htmlFor="patient">Patient</label><select id="patient" value={draft.patientId} onChange={event => { const id = event.target.value; if (id) void patch({ patientId: id }).then(() => { if (assistant && draftRef.current?.patientId === id) setStep(draftRef.current.slot ? stepIndex.review : stepIndex.visit); }); }}><option value="">Choose a patient</option>{patients.map(patient => <option key={patient.id} value={patient.id}>{patient.name}</option>)}</select><details className="add-patient" open={!patients.length || undefined}><summary>Add a new patient <ChevronDown size={15}/></summary><label htmlFor="patient-name">Full name</label><input id="patient-name" value={name} onChange={event => setName(event.target.value)} />{reception && <><label htmlFor="patient-contact">Patient contact</label><input id="patient-contact" value={contact} onChange={event => setContact(event.target.value)}/></>}<button className="btn outline" disabled={busy || name.trim().length < 2} onClick={() => void addPatient()}>Add & select patient</button></details></>}
-                    {draft.patientId && <><label htmlFor="patient-age">Patient age <span className="optional">Optional · you can skip</span></label><input id="patient-age" type="number" min="0" max="120" value={draft.patientAge ?? ''} onChange={event => { if (event.target.value !== '') void patch({ patientAge: Number(event.target.value) }); }}/></>}{!assistant && intakeFields}
+                    {draft.patientId && <><label htmlFor="patient-age">Patient age <span className="optional">Optional · you can skip</span></label><input id="patient-age" type="number" min="0" max="120" value={ageInput} onChange={event => { const raw = event.target.value; ageDirty.current = true; setAgeInput(raw); if (ageTimer.current) window.clearTimeout(ageTimer.current); ageTimer.current = window.setTimeout(() => { if (raw === '') void patch({ patientAge: null, ageSkipped: true }).finally(() => { ageDirty.current = false; }); else { const num = Number(raw); if (Number.isInteger(num) && num >= 0 && num <= 120) void patch({ patientAge: num, ageSkipped: false }).finally(() => { ageDirty.current = false; }); else ageDirty.current = false; } }, 450); }} onBlur={() => { if (!ageDirty.current) return; if (ageTimer.current) { window.clearTimeout(ageTimer.current); ageTimer.current = null; } const raw = ageInput.trim(); if (raw === '') void patch({ patientAge: null, ageSkipped: true }).finally(() => { ageDirty.current = false; }); else { const num = Number(raw); if (Number.isInteger(num) && num >= 0 && num <= 120) void patch({ patientAge: num, ageSkipped: false }).finally(() => { ageDirty.current = false; }); else ageDirty.current = false; } }}/></>}{!assistant && intakeFields}
                 </div></section>
                 {assistant && step === stepIndex.review && <section className="booking-step"><span className="step-number">4</span><div className="step-content"><div className="step-title"><h2>Review your appointment</h2></div>{draft.slot && draft.patientId ? <><p>{draft.patientName} · {doctor?.name}</p><p>{formatDate(draft.date)} · {formatTime(draft.slot)} IST · ₹{doctor?.fees[draft.visitType]}</p>{reviewActive ? <p className="field-note">Check these details. Confirm on screen or say “yes, confirm” after the voice review.</p> : <p className="field-note">Ask Veya to review or use Review appointment.</p>}{reviewButton}</> : <p className="field-note">Choose a patient and an available time before reviewing.</p>}</div></section>}
                 {assistant && <div className="veya-step-actions"><button type="button" className="btn outline" disabled={!step} onClick={() => goToStep(step - 1)}><ArrowLeft size={17}/> Back</button>{step < stepIndex.review && <button type="button" className="btn primary" disabled={!continueStep} onClick={() => goToStep(step + 1)}>Continue <ArrowRight size={17}/></button>}</div>}

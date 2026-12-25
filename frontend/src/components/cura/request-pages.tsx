@@ -144,9 +144,227 @@ export function StaffRequests({ initialCategory = '', initialStatus = '', initia
     q.set('status', status); if (owner)
     q.set('owner', owner); if (search)
     q.set('search', search); setBusy(true); void api<ClinicRequest[]>(`/requests?${q}`).then(setRows).catch(e => setError(e.message)).finally(() => setBusy(false)); }, [category, status, owner, search]); const allowed = actor?.role === 'clinical' ? ['clinical'] : actor?.role === 'reception' ? ['scheduling'] : actor?.role === 'billing' ? ['billing'] : actor?.role === 'records' ? ['records'] : ['scheduling', 'billing', 'complaint']; return <><div className="staff-page-heading"><div><span className="eyebrow">A CLEAR OWNER. A VISIBLE NEXT STEP.</span><h1>Requests inbox</h1><p>Only the categories permitted to your role. Clinical and billing work remain separate.</p></div><Inbox size={28}/></div><div className="records-filters"><div className="search-input"><Search size={16}/><input aria-label="Search requests" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search reference or patient…"/></div><select aria-label="Request category" value={category} onChange={e => setCategory(e.target.value)}><option value="">All permitted categories</option>{allowed.map(c => <option key={c} value={c}>{label(c)}</option>)}</select><select aria-label="Request status" value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{['received', 'assigned', 'in_progress', 'waiting_patient', 'waiting_clinic', 'contact_attempted', 'resolved', 'completed'].map(s => <option key={s} value={s}>{label(s)}</option>)}</select><select aria-label="Request owner" value={owner} onChange={e => setOwner(e.target.value)}><option value="">All owners</option><option value="unassigned">Unassigned</option><option value={actor?.id}>Assigned to me</option></select><span>{rows.length} permitted records</span></div>{error && <ErrorBox message={error}/>}<div className="staff-card">{busy ? <PageLoading /> : rows.length ? <div className="table-scroll"><table className="records-table"><thead><tr><th>Request / patient</th><th>Category</th><th>Status</th><th>Owner / age</th><th>Next action</th><th /></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td><strong>{r.reference}</strong><small>{r.patientName}</small></td><td>{label(r.category)}</td><td><Status value={r.status}/></td><td>{r.ownerId ? 'Assigned' : 'Needs owner'}<small>{Math.max(0, Math.floor((Date.now() - Date.parse(r.createdAt)) / 3600000))} hours open</small></td><td>{r.nextAction}</td><td><Link className="icon-button" aria-label={`Open ${r.reference}`} href={`/staff/requests/${r.id}`}><ArrowRight size={17}/></Link></td></tr>)}</tbody></table></div> : <Empty title="No matching requests"><p>Submitted patient requests appear in the responsible team’s queue.</p></Empty>}</div></>; }
-export function DoctorDay() { const { actor, clinic } = useClinic(); const [appointments, setAppointments] = useState<Appointment[]>([]); const [requests, setRequests] = useState<ClinicRequest[]>([]); const [date, setDate] = useState(localDate()); const [error, setError] = useState(''); useEffect(() => { if (actor?.role !== 'clinical')
-    return; void Promise.all([api<Appointment[]>(`/appointments?date=${date}`), api<ClinicRequest[]>('/requests?category=clinical')]).then(([a, r]) => { setAppointments(a); setRequests(r); }).catch(e => setError(e.message)); }, [actor, date]); if (actor?.role !== 'clinical')
-    return <ErrorBox message="Doctor’s Day is available to assigned clinical staff only."/>; return <><div className="staff-page-heading"><div><span className="eyebrow">{clinic?.doctors.find(d => d.id === actor.doctorId)?.name} · CLINICAL WORKSPACE</span><h1>Your day, thoughtfully prepared.</h1><p>Assigned visits, approved patient-reported intake and private callbacks.</p></div><input aria-label="Doctor day date" type="date" className="doctor-date" value={date} onChange={e => setDate(e.target.value)}/></div>{error && <ErrorBox message={error}/>}<div className="today-grid"><section className="staff-card"><div className="staff-card-header"><h2>Assigned patients</h2><Stethoscope size={20}/></div>{appointments.map(a => <Link className="clinical-visit" href={`/staff/appointments/${a.id}`} key={a.id}><div><span>{formatTime(a.start)}</span><Status value={a.status}/></div><h3>{a.patientName}</h3><p>{label(a.visitType)} · {a.reference}</p><div className="intake-note"><span className="eyebrow">PATIENT-APPROVED INTAKE</span><p>{a.intakeApproved ? a.concern || 'No note provided' : 'No intake shared by patient'}</p><div>{a.bodyAreas.map(t => <span className="body-tag" key={t}>{t}</span>)}</div></div><span className="text-link">Open visit <ArrowRight size={16}/></span></Link>)}{!appointments.length && <Empty title="No assigned visits on this date"><p>New bookings for your doctor appear here.</p></Empty>}</section><section className="staff-card"><div className="staff-card-header"><h2>Clinical callbacks</h2><PhoneCall size={19}/></div>{requests.filter(r => r.status !== 'completed').map(r => <Link className="queue-item" key={r.id} href={`/staff/requests/${r.id}`}><span className="queue-icon"><PhoneCall size={17}/></span><div><strong>{r.patientName}</strong><p>{r.summary}</p><span>{r.reference} · {label(r.status)}</span></div><ArrowRight size={16}/></Link>)}{!requests.length && <Empty title="No callbacks waiting"><p>Only authorized clinical requests appear here.</p></Empty>}</section></div></>; }
+export function DoctorDay() {
+  const { actor, clinic } = useClinic();
+  const [appointments, setAppointments] = useState<Appointment[]>([]);
+  const [requests, setRequests] = useState<ClinicRequest[]>([]);
+  const [date, setDate] = useState(localDate());
+  const [selectedId, setSelectedId] = useState('');
+  const [busyId, setBusyId] = useState('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (actor?.role !== 'clinical') return;
+    void Promise.all([
+      api<Appointment[]>(`/appointments?date=${date}`),
+      api<ClinicRequest[]>('/requests?category=clinical'),
+    ])
+      .then(([a, r]) => {
+        setAppointments(a);
+        setRequests(r);
+        setSelectedId(prev => (a.some(item => item.id === prev) ? prev : a[0]?.id || ''));
+        setError('');
+      })
+      .catch(e => setError(e.message));
+  }, [actor, date]);
+
+  async function transition(a: Appointment, nextStatus: 'in_consultation' | 'completed') {
+    setBusyId(a.id);
+    setError('');
+    try {
+      const updated = await api<Appointment>(`/appointments/${a.id}/change`, {
+        method: 'POST',
+        body: {
+          action: 'status',
+          key: crypto.randomUUID(),
+          details: { version: a.version, confirmed: true, status: nextStatus },
+        },
+      });
+      setAppointments(prev => prev.map(item => (item.id === updated.id ? updated : item)));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Could not update visit status.');
+    } finally {
+      setBusyId('');
+    }
+  }
+
+  if (actor?.role !== 'clinical') {
+    return <ErrorBox message="Doctor’s Day is available to assigned clinical staff only." />;
+  }
+
+  const doctorName = clinic?.doctors.find(d => d.id === actor.doctorId)?.name || 'Clinical workspace';
+  const activeVisit = appointments.find(a => a.id === selectedId) || appointments[0] || null;
+  const openCallbacks = requests.filter(r => r.status !== 'completed');
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B]">
+            {doctorName} · Clinical workspace
+          </p>
+          <h1 className="mt-0.5 font-display text-2xl font-bold tracking-[-0.02em] text-[#0F172A]">
+            Your day, thoughtfully prepared.
+          </h1>
+          <p className="mt-1 text-sm text-[#475569]">
+            Assigned visits, patient-approved intake notes, and private callbacks.
+          </p>
+        </div>
+        <input
+          aria-label="Doctor day date"
+          type="date"
+          className="doctor-date"
+          value={date}
+          onChange={e => setDate(e.target.value)}
+        />
+      </div>
+
+      {error && <ErrorBox message={error} />}
+
+      {/* Two-pane master-detail workspace */}
+      <div className="grid gap-5 xl:grid-cols-[0.85fr_1.15fr]">
+        <div className="space-y-4">
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[#0F172A]">Assigned queue ({appointments.length})</h2>
+              <Stethoscope size={17} className="text-[#2563EB]" />
+            </div>
+            <div className="space-y-2">
+              {appointments.map(a => {
+                const isSelected = activeVisit?.id === a.id;
+                return (
+                  <button
+                    key={a.id}
+                    type="button"
+                    onClick={() => setSelectedId(a.id)}
+                    aria-pressed={isSelected}
+                    className={`w-full rounded-xl border p-3 text-left transition ${
+                      isSelected
+                        ? 'border-[#2563EB] bg-[#EFF6FF]/60'
+                        : 'border-[#E2E8F0] bg-white hover:border-[#BFDBFE]'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-semibold tabular-nums text-[#0F172A]">{formatTime(a.start)}</span>
+                      <Status value={a.status} />
+                    </div>
+                    <p className="mt-1 text-sm font-semibold text-[#0F172A]">{a.patientName}</p>
+                    <p className="text-xs text-[#64748B]">
+                      {label(a.visitType)} · {a.reference}
+                    </p>
+                  </button>
+                );
+              })}
+              {!appointments.length && (
+                <Empty title="No assigned visits on this date">
+                  <p>New bookings for your doctor appear here.</p>
+                </Empty>
+              )}
+            </div>
+          </section>
+
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-4">
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="text-sm font-bold text-[#0F172A]">Clinical callbacks ({openCallbacks.length})</h2>
+              <PhoneCall size={16} className="text-[#2563EB]" />
+            </div>
+            {openCallbacks.map(r => (
+              <Link className="queue-item" key={r.id} href={`/staff/requests/${r.id}`}>
+                <span className="queue-icon">
+                  <PhoneCall size={16} />
+                </span>
+                <div>
+                  <strong>{r.patientName}</strong>
+                  <p>{r.summary}</p>
+                  <span>
+                    {r.reference} · {label(r.status)}
+                  </span>
+                </div>
+                <ArrowRight size={15} />
+              </Link>
+            ))}
+            {!openCallbacks.length && (
+              <Empty title="No callbacks waiting">
+                <p>Only authorized clinical requests appear here.</p>
+              </Empty>
+            )}
+          </section>
+        </div>
+
+        <section className="rounded-2xl border border-[#E2E8F0] bg-white p-6">
+          {activeVisit ? (
+            <div className="space-y-5">
+              <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#E2E8F0] pb-4">
+                <div>
+                  <p className="font-mono text-xs text-[#64748B]">{activeVisit.reference}</p>
+                  <h2 className="mt-1 font-display text-xl font-bold text-[#0F172A]">{activeVisit.patientName}</h2>
+                  <p className="mt-0.5 text-sm text-[#475569]">
+                    {formatDate(activeVisit.date, true)} · {formatTime(activeVisit.start)} IST · {label(activeVisit.visitType)}
+                  </p>
+                </div>
+                <Status value={activeVisit.status} />
+              </div>
+
+              <div className="rounded-2xl border border-[#E2E8F0] bg-[#F8FAFC] p-4">
+                <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#475569]">
+                  Patient-approved intake (non-diagnostic)
+                </p>
+                <p className="mt-2 text-sm text-[#0F172A]">
+                  {activeVisit.intakeApproved
+                    ? activeVisit.concern || 'Patient approved intake sharing but left no written note.'
+                    : 'No intake note was approved for sharing on this visit.'}
+                </p>
+                {activeVisit.intakeApproved && activeVisit.bodyAreas.length > 0 && (
+                  <div className="mt-3 flex flex-wrap gap-1.5">
+                    {activeVisit.bodyAreas.map(tag => (
+                      <span className="body-tag" key={tag}>
+                        {tag}
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {activeVisit.status === 'arrived' && (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={busyId === activeVisit.id}
+                    onClick={() => void transition(activeVisit, 'in_consultation')}
+                  >
+                    {busyId === activeVisit.id ? 'Updating…' : 'Start consultation'}
+                  </button>
+                )}
+                {activeVisit.status === 'in_consultation' && (
+                  <button
+                    type="button"
+                    className="btn primary"
+                    disabled={busyId === activeVisit.id}
+                    onClick={() => void transition(activeVisit, 'completed')}
+                  >
+                    {busyId === activeVisit.id ? 'Updating…' : 'Complete visit'}
+                  </button>
+                )}
+                <Link className="btn outline" href={`/staff/appointments/${activeVisit.id}`}>
+                  Open full visit record <ArrowRight size={15} />
+                </Link>
+              </div>
+
+              <p className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 text-xs text-[#64748B]">
+                V1 clinical workspace shows approved pre-visit intake and visit status only. Diagnosis, prescription, and medical-record authoring are deferred to V3 pending clinical governance.
+              </p>
+            </div>
+          ) : (
+            <Empty title="Select a visit">
+              <p>Choose an assigned appointment on the left to inspect its approved intake and update status.</p>
+            </Empty>
+          )}
+        </section>
+      </div>
+    </div>
+  );
+}
 export function PatientHistory({ id }: {
     id: string;
 }) { const { actor } = useClinic(); const [record, setRecord] = useState<{

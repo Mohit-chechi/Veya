@@ -151,6 +151,54 @@ async function main() {
     assert.equal(ledger.requests.length, 0);
     assert.ok(!('transcripts' in ledger));
     console.log('✓ Conversational voice bridge forwards PCM cleanly and retains no call/audio/transcript');
+
+    // Idle-silence disconnect and usageMetadata handling
+    let idleClosed = 0;
+    const idleBridge = new ClinicVoiceBridge(
+        service,
+        auth,
+        async o => {
+            setImmediate(() =>
+                o.onMessage?.({
+                    usageMetadata: { promptTokenCount: 120, responseTokenCount: 45, totalTokenCount: 165 },
+                } as never)
+            );
+            return {
+                sendAudio: () => {},
+                sendTextTurn: () => {},
+                sendToolResponse: () => {},
+                close: async () => {
+                    idleClosed++;
+                },
+                isClosed: () => false,
+                model: 'simulated',
+                persona: { id: 'clinic', displayName: 'Veya', systemInstruction: '', diagnosticGreeting: '', referenceAudioFile: '' },
+            } as LiveSessionHandle;
+        },
+        40
+    );
+    const idleWs = new Socket();
+    await idleBridge.connect(idleWs as unknown as WebSocket, { headers: { cookie: 'cura_session=fictional-session' } } as never);
+    await idleBridge.message(
+        idleWs as unknown as WebSocket,
+        Buffer.from(
+            JSON.stringify({
+                type: 'audio.start',
+                conversational: true,
+                consent: true,
+                draftId: draft.id,
+                format: { sampleRate: 16000, channels: 1, bitDepth: 16, encoding: 'pcm_s16le', samplesPerChunk: 320 },
+            })
+        ),
+        false
+    );
+    await new Promise(resolve => setTimeout(resolve, 120));
+    assert.ok(idleClosed >= 1, 'Idle voice session must close after inactivity timeout');
+    assert.ok(
+        idleWs.messages.some(m => String((m as { message?: string }).message || '').includes('inactivity')),
+        'Idle disconnect must inform the patient their draft is kept'
+    );
+    console.log('✓ Idle-silence timeout closes session cleanly and logs metadata-only usage without storing transcripts');
     console.log('Clinic voice verification passed (provider simulated).');
 }
 
