@@ -416,7 +416,14 @@ export class ClinicService {
             requests,
         };
     }
-    async recordView(actor: Actor, id: string) { return mutateLedger(this.store, l => { event(l, actor, 'record_viewed', { recordId: id }); }); }
+    async recordView(actor: Actor, id: string) {
+        const entry = { id: randomUUID(), at: now(), actorId: actor.id, type: 'record_viewed', recordId: id };
+        if (this.store.appendAuditEvent) {
+            await this.store.appendAuditEvent(entry);
+            return;
+        }
+        return mutateLedger(this.store, l => { l.events.push(entry); });
+    }
     async analytics(actor: Actor, filter: Record<string, string> = {}) {
         staff(actor, ['manager']);
         const l = await this.store.read();

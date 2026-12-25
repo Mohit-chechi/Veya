@@ -78,6 +78,7 @@ npm test               # Runs test:backend + test:frontend
 Optional MongoDB integration verification (uses isolated temporary databases and drops them cleanly):
 
 ```bash
+npm --prefix backend run test:clinic:normalized
 npm --prefix backend run test:clinic:mongo
 npm --prefix backend exec -- tsx src/scripts/clinic/test-slot-locks.ts --mongo
 ```

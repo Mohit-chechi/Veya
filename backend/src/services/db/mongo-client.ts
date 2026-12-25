@@ -22,6 +22,97 @@ export interface DatabaseContext {
 let activeContext: DatabaseContext | null = null;
 let connectPromise: Promise<DatabaseContext> | null = null;
 
+interface SharedClientEntry {
+  client: MongoClient | null;
+  connecting: Promise<MongoClient> | null;
+  isReplicaSet?: boolean;
+}
+
+const sharedClients = new Map<string, SharedClientEntry>();
+
+/**
+ * Returns a single reusable MongoClient per unique URI across CallSathi and Veya.
+ * In standard single-cluster deployments both subsystems share exactly one client pool.
+ */
+export async function getSharedMongoClient(uri: string): Promise<MongoClient> {
+  let entry = sharedClients.get(uri);
+  if (!entry) {
+    entry = { client: null, connecting: null };
+    sharedClients.set(uri, entry);
+  }
+  if (entry.client) {
+    return entry.client;
+  }
+  if (entry.connecting) {
+    return entry.connecting;
+  }
+
+  const target = entry;
+  const attempt = (async () => {
+    const client = new MongoClient(uri, {
+      serverSelectionTimeoutMS: 5000,
+      connectTimeoutMS: 5000,
+    });
+    try {
+      await client.connect();
+      target.client = client;
+      return client;
+    } catch (err) {
+      try {
+        await client.close();
+      } catch {}
+      throw err;
+    }
+  })();
+
+  target.connecting = attempt;
+  void attempt.finally(() => {
+    if (target.connecting === attempt) {
+      target.connecting = null;
+    }
+  });
+  return attempt;
+}
+
+/** Checks and caches whether the connected MongoDB deployment is a replica set / mongos. */
+export async function detectReplicaSet(db: Db, uriKey?: string): Promise<boolean> {
+  const entry = uriKey ? sharedClients.get(uriKey) : undefined;
+  if (entry?.isReplicaSet !== undefined) {
+    return entry.isReplicaSet;
+  }
+  try {
+    const info = await db.admin().command({ hello: 1 });
+    const replica = Boolean(info?.setName) || info?.msg === 'isdbgrid';
+    if (entry) entry.isReplicaSet = replica;
+    return replica;
+  } catch {
+    if (entry) entry.isReplicaSet = false;
+    return false;
+  }
+}
+
+/** Closes every pooled MongoClient during graceful shutdown or test teardown. Idempotent. */
+export async function closeAllMongoClients(): Promise<void> {
+  activeContext = null;
+  connectPromise = null;
+  const entries = [...sharedClients.values()];
+  sharedClients.clear();
+  for (const entry of entries) {
+    if (entry.connecting) {
+      try {
+        await entry.connecting;
+      } catch {}
+    }
+    if (entry.client) {
+      try {
+        await entry.client.close();
+      } catch {}
+      entry.client = null;
+    }
+  }
+  logger.info('Closed shared MongoDB client pool cleanly');
+}
+
 /**
  * Ensures indexes exist for saved conversations collections.
  */
@@ -54,13 +145,9 @@ export async function getDatabaseContext(): Promise<DatabaseContext> {
 
   connectPromise = (async () => {
     const { uri, dbName } = getDatabaseConfig();
-    const client = new MongoClient(uri, {
-      serverSelectionTimeoutMS: 5000,
-      connectTimeoutMS: 5000,
-    });
+    const client = await getSharedMongoClient(uri);
 
     try {
-      await client.connect();
       const db = client.db(dbName);
       const calls = db.collection<CallRecordDocument>('calls');
       const transcriptEntries = db.collection<TranscriptEntryDocument>('call_transcript_entries');
@@ -79,9 +166,6 @@ export async function getDatabaseContext(): Promise<DatabaseContext> {
       logger.info({ dbName }, 'Connected to MongoDB for CallSathi saved conversations');
       return ctx;
     } catch (err) {
-      try {
-        await client.close();
-      } catch {}
       throw err;
     } finally {
       connectPromise = null;
@@ -102,10 +186,6 @@ export async function closeDatabase(): Promise<void> {
     } catch {}
   }
 
-  const ctx = activeContext;
   activeContext = null;
-  if (ctx) {
-    await ctx.client.close();
-    logger.info('Closed MongoDB client cleanly');
-  }
+  await closeAllMongoClients();
 }

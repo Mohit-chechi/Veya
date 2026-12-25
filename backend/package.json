@@ -21,6 +21,7 @@
     "test:clinic:extended": "tsx src/scripts/clinic/test-extended.ts",
     "test:clinic:security": "tsx src/scripts/clinic/test-security.ts",
     "test:slot-locks": "tsx src/scripts/clinic/test-slot-locks.ts",
+    "test:clinic:normalized": "tsx src/scripts/clinic/test-normalized-store.ts",
     "seed": "tsx src/scripts/clinic/seed-demo.ts",
     "test:clinic:mongo": "tsx src/scripts/clinic/test-clinic.ts --mongo",
     "test:clinic:fixture": "tsx src/scripts/clinic/browser-fixture.ts",

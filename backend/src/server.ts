@@ -3,8 +3,7 @@ import { app } from './app';
 import { env } from './config/env';
 import { logger } from './utils/logger';
 import { sessionGateway } from './services/session/session-gateway';
-import { closeDatabase } from './services/db/mongo-client';
-import { closeClinicDatabase } from './services/clinic/store';
+import { closeAllMongoClients } from './services/db/mongo-client';
 
 let server: Server;
 
@@ -58,8 +57,7 @@ const gracefulShutdown = async (signal: string): Promise<void> => {
   }
 
   try {
-    await closeDatabase();
-    await closeClinicDatabase();
+    await closeAllMongoClients();
   } catch (err) {
     logger.error({ err }, 'Error closing MongoDB client during shutdown');
   }

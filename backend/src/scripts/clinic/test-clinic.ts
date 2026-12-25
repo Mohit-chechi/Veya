@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import { ClinicService, slotsFor } from '../../services/clinic/clinic-service';
-import { MemoryLedgerStore, MongoLedgerStore, clinicDatabase, closeClinicDatabase } from '../../services/clinic/store';
+import { MemoryLedgerStore, NormalizedClinicStore, clinicDatabase, closeClinicDatabase } from '../../services/clinic/store';
 import { Actor, Appointment, ClinicError } from '../../services/clinic/types';
 import { addDays, clinicDate } from '../../services/clinic/time';
 import { CLINIC_ID } from '../../services/clinic/defaults';
 import 'dotenv/config';
 async function suite(mongo: boolean) {
-    const store = mongo ? new MongoLedgerStore() : new MemoryLedgerStore();
+    const store = mongo ? new NormalizedClinicStore() : new MemoryLedgerStore();
     const service = new ClinicService(store);
     const alice: Actor = { id: 'alice', clinicId: CLINIC_ID, kind: 'patient', contact: 'alice@example.com' };
     const bob: Actor = { ...alice, id: 'bob', contact: 'bob@example.com' };
