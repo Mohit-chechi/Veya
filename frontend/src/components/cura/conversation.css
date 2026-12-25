@@ -1,56 +1,447 @@
-/* A voice-first workspace: conversation is primary, editable choices stay alongside it. */
-.veya-booking.guided-booking .booking-grid { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr); gap: 24px; }
-.guided-booking .conversation-studio { grid-row: span 2; align-self: start; order: -1; }
-.guided-booking .booking-grid { row-gap: 16px; }
-.guided-booking .booking-side { grid-column: 2; align-self: start; }
-.veya-booking .conversation-studio, .conversation-studio { --voice-level: 0; background: radial-gradient(ellipse at 50% 18%, #25332f 0, #161c1b 42%, #121615 80%); color: #f0f5f2; border: 1px solid #34413b; border-radius: 20px; padding: 22px; min-width: 0; box-shadow: 0 20px 65px #00000018; }
-.conversation-modes { display: flex; gap: 6px; padding: 5px; background: #ffffff08; border: 1px solid #ffffff12; border-radius: 12px; margin-bottom: 20px; }
-.conversation-modes a { color: #b0beb6; text-decoration: none; display: flex; justify-content: center; gap: 7px; align-items: center; flex: 1; padding: 10px 6px; font-size: 12px; border-radius: 8px; }
-.conversation-modes a[aria-current] { background: #d3e9da; color: #19281f; }
-.conversation-studio .veya-voice-state { border: 0; color: #b4c8bb; display: flex; align-items: center; gap: 7px; }
-.veya-voice-state i { width: 6px; height: 6px; border-radius: 50%; background: #b9d5c0; }
-.conversation-orb { height: 165px; display: grid; place-items: center; position: relative; isolation: isolate; overflow: hidden; }
-.orb-core { width: 115px; aspect-ratio: 1; border-radius: 50%; position: relative; transform: scale(calc(1 + var(--voice-level) * .18)); transition: transform 90ms linear; background: radial-gradient(circle at 30% 22%, #e6f8ec, #98bea4 26%, #4d7a62 56%, #234135 78%); box-shadow: inset -12px -15px 28px #0a2a21, inset 9px 7px 18px #ffffff4a, 0 0 48px #a8d6b929; }
-.orb-core i { position: absolute; inset: 11%; border: 1px solid #dbf6e28c; border-radius: 46% 54% 58% 42%; transform: rotate(30deg); }
-.orb-core i:nth-child(2) { inset: 18% 5%; transform: rotate(-42deg); opacity: .5; }
-.orb-core i:nth-child(3) { inset: 7% 20%; transform: rotate(71deg); opacity: .5; }
-.orb-halo { position: absolute; width: 185px; aspect-ratio: 1; background: radial-gradient(circle, #87b59920, transparent 68%); }
-.orb-orbit { position: absolute; width: 173px; aspect-ratio: 1; border-radius: 50%; border: 1px solid #93bfa322; }
-.conversation-studio[data-state='listening'] .orb-orbit { animation: conversation-listen 2.5s ease-out infinite; }
-.conversation-studio[data-state='speaking'] .orb-core { animation: conversation-speak 1.8s ease-in-out infinite alternate; }
-.conversation-studio[data-state='thinking'] .orb-core i { animation: conversation-think 4s linear infinite; }
-.conversation-studio[data-state='muted'] .orb-core { opacity: .4; filter: grayscale(1); }
-.conversation-status { text-align: center; margin: -6px 0 18px; }
-.conversation-status h2 { font-size: clamp(20px, 2.2vw, 27px); letter-spacing: -.04em; font-weight: 500; margin: 0 0 7px; color: #f0f5f2; }
-.conversation-status p { font-size: 12px; color: #a8b9af; margin: 0; }
-.conversation-memory { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; margin-bottom: 18px; }
-.conversation-memory span { border: 1px dashed #58675e; border-radius: 20px; color: #bdc7c0; font-size: 11px; padding: 5px 9px; display: inline-flex; align-items: center; gap: 3px; max-width: 100%; overflow-wrap: anywhere; }
-.conversation-memory span.complete { border-style: solid; background: #264434; color: #d0ebd8; border-color: #467458; }
-.conversation-examples { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 10px 0 18px; }
-.conversation-examples button { padding: 6px 9px; color: #bbcbc0; background: transparent; border: 1px solid #3b4c41; border-radius: 7px; font-size: 11px; cursor: pointer; }
-.conversation-examples button:hover { background: #ffffff0a; }
-.conversation-studio .veya-chat-toolbar { padding-top: 12px; border-top: 1px solid #ffffff12; color: #acbbb2; }
-.conversation-studio .veya-transcript { height: clamp(150px, 21vh, 250px); gap: 12px; }
-.conversation-studio .veya-turn { border: 0; background: transparent; padding: 8px 12px; font-size: 14px; line-height: 1.6; width: 94%; }
-.conversation-studio .veya-turn b { color: #9ab5a4; font-size: 10px; text-transform: uppercase; letter-spacing: .08em; }
-.conversation-studio .veya-turn p { margin: 4px 0 0; color: #edf2ee; }
-.conversation-studio .veya-turn.patient { border-radius: 12px 12px 2px 12px; background: #ffffff0c; width: auto; max-width: 90%; }
-.conversation-studio .voice-controls { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin: 0 0 17px; }
-.conversation-studio .btn.primary { background: #d3e9da; color: #19281f; border-radius: 30px; }
-.conversation-studio .btn.outline { color: #e0eae3; border-color: #526458; background: transparent; border-radius: 30px; }
-.conversation-studio .assistant-type { margin-top: 15px; background: #ffffff06; border: 1px solid #415047; border-radius: 12px; display: flex; padding: 4px; }
-.conversation-studio .assistant-type input { flex: 1; min-width: 0; background: transparent; color: #eff5f1; border: 0; padding: 11px; box-shadow: none; }
-.conversation-studio .assistant-type button { border: 0; color: #d3e9da; background: transparent; padding: 10px; }
-.conversation-studio .assistant-type input::placeholder { color: #a1b0a6; }
-.conversation-privacy { color: #a3b4a9; font-size: 10px; display: flex; align-items: center; justify-content: center; gap: 5px; margin: 13px 0 0; }
-.conversation-studio .voice-error { color: #ffd4c7; background: #693e332e; padding: 10px; border-radius: 8px; font-size: 12px; }
-.ticket-voice-layout { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); gap: 24px; align-items: start; margin-bottom: 28px; }
-.ticket-voice-layout > .conversation-studio { position: sticky; top: 90px; }
-.ticket-manual-toggle { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin: 18px 0; }
-.ticket-review-note { background: #edf5ef; border: 1px solid #cbded0; padding: 14px; border-radius: 10px; color: #264635; margin-bottom: 18px; }
-@keyframes conversation-listen { 0% { transform: scale(.9); opacity: .7; } 100% { transform: scale(1.25); opacity: 0; } }
-@keyframes conversation-speak { to { transform: scale(1.08) rotate(6deg); box-shadow: inset -12px -15px 28px #0a2a21, 0 0 65px #a8d6b942; } }
-@keyframes conversation-think { to { transform: rotate(390deg); } }
-@media(max-width: 1050px) { .veya-booking.guided-booking .booking-grid { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
-@media(max-width: 760px) { .veya-booking.guided-booking .booking-grid, .ticket-voice-layout { grid-template-columns: minmax(0, 1fr); } .guided-booking .booking-side { grid-column: 1; } .guided-booking .conversation-studio { grid-row: auto; order: -1; } .ticket-voice-layout > .conversation-studio { position: static; } .veya-booking .conversation-studio, .conversation-studio { padding: 17px; border-radius: 15px; } .conversation-orb { height: 125px; } .conversation-studio .veya-transcript { height: 225px; } }
-@media(prefers-reduced-motion: reduce) { .conversation-orb *, .conversation-studio[data-state] .orb-core, .conversation-studio[data-state] .orb-core i, .conversation-studio[data-state] .orb-orbit { animation: none; transition: none; } }
+/* Veya — Minimal viewport-fit Voice Studio (Hume / LiveKit / ElevenLabs espresso-obsidian stage). */
+
+.veya-booking.guided-booking {
+  padding-top: 12px;
+  padding-bottom: 18px;
+}
+
+.veya-booking.guided-booking .booking-heading {
+  margin-bottom: 10px;
+  padding-bottom: 0;
+  border-bottom: 0;
+  align-items: center;
+}
+
+.veya-booking.guided-booking .booking-heading .text-link {
+  display: inline-flex;
+  align-items: center;
+  margin-right: 14px;
+  vertical-align: middle;
+}
+
+.veya-booking.guided-booking .booking-heading h1 {
+  font-size: clamp(1.45rem, 2.1vw, 1.85rem);
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  display: inline;
+  vertical-align: middle;
+  margin-right: 12px;
+}
+
+.veya-booking.guided-booking .booking-heading p {
+  display: inline-block;
+  font-size: 13px;
+  margin: 0;
+}
+
+.veya-booking.guided-booking .booking-heading .veya-account-state {
+  display: block;
+  margin-top: 2px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-subtle);
+}
+
+.veya-booking.guided-booking .booking-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.02fr) minmax(0, 0.98fr);
+  grid-template-rows: auto 1fr;
+  gap: 20px;
+  align-items: start;
+}
+
+.guided-booking .conversation-studio {
+  grid-column: 1;
+  grid-row: 1 / span 2;
+  order: -1;
+}
+
+.guided-booking .booking-fields {
+  grid-column: 2;
+  grid-row: 1;
+}
+
+.guided-booking .booking-side {
+  grid-column: 2;
+  grid-row: 2;
+  align-self: start;
+  position: static;
+  margin-top: 0;
+}
+
+/* Fixed viewport-fit flex column: NEVER grows vertically or shifts layout while talking */
+.veya-booking .conversation-studio,
+.conversation-studio {
+  background: var(--forest);
+  color: var(--forest-ink);
+  border: 1px solid var(--forest-border);
+  border-radius: 20px;
+  padding: 14px 18px 12px;
+  min-width: 0;
+  height: min(640px, calc(100dvh - 148px));
+  min-height: 440px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.conversation-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-shrink: 0;
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.conversation-modes {
+  display: inline-flex;
+  gap: 4px;
+  padding: 3px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 999px;
+}
+
+.conversation-modes a {
+  color: var(--forest-muted);
+  text-decoration: none;
+  display: inline-flex;
+  justify-content: center;
+  gap: 6px;
+  align-items: center;
+  padding: 6px 12px;
+  font-size: 12px;
+  font-weight: 500;
+  border-radius: 999px;
+  min-height: 30px;
+  white-space: nowrap;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.conversation-modes a:hover {
+  color: #FFFFFF;
+}
+
+.conversation-modes a[aria-current="page"] {
+  background: var(--forest-mint);
+  color: var(--forest);
+  font-weight: 600;
+}
+
+.conversation-studio .veya-voice-state {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--forest-mint);
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: rgba(242, 230, 215, 0.1);
+  border: 1px solid rgba(242, 230, 215, 0.22);
+  flex-shrink: 0;
+}
+
+.veya-voice-state i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #E5B583;
+}
+
+.conversation-studio[data-state="listening"] .veya-voice-state i,
+.conversation-studio[data-state="speaking"] .veya-voice-state i {
+  background: #86EFAC;
+}
+
+.conversation-studio[data-state="muted"] .veya-voice-state i {
+  background: #94A3B8;
+}
+
+/* Fixed orb centerpiece */
+.conversation-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 10px 0 10px;
+  flex-shrink: 0;
+}
+
+@media (max-height: 760px) {
+  .conversation-stage canvas {
+    width: 118px !important;
+    height: 118px !important;
+  }
+  .conversation-stage {
+    padding: 6px 0 8px;
+  }
+  .conversation-stage-status {
+    margin: 4px 0 8px;
+    font-size: 1.05rem;
+  }
+}
+
+.conversation-stage-status {
+  font-family: var(--font-display);
+  font-size: 1.2rem;
+  letter-spacing: -0.02em;
+  font-weight: 500;
+  margin: 6px 0 12px;
+  color: var(--forest-ink);
+  min-height: 28px;
+}
+
+.conversation-studio .voice-controls {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin: 0;
+}
+
+.conversation-studio .btn.primary {
+  background: var(--forest-mint);
+  color: var(--forest);
+  border-radius: 999px;
+  min-height: 38px;
+  padding: 0 20px;
+  font-size: 13px;
+}
+
+.conversation-studio .btn.primary:hover:not(:disabled) {
+  background: #FFFFFF;
+}
+
+.conversation-studio .btn.outline {
+  color: var(--forest-ink);
+  border-color: #35322E;
+  background: transparent;
+  border-radius: 999px;
+  min-height: 38px;
+  padding: 0 16px;
+  font-size: 13px;
+}
+
+.conversation-studio .btn.outline:hover:not(:disabled) {
+  background: var(--forest-elevated);
+}
+
+/* Flexible scrolling feed absorbs ALL growth — zero outer layout shift */
+.conversation-feed {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  padding-top: 10px;
+}
+
+.conversation-studio .veya-chat-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-shrink: 0;
+  margin-bottom: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.02em;
+  color: var(--forest-muted);
+}
+
+.conversation-studio .veya-transcript {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 4px 2px 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.16) transparent;
+}
+
+.conversation-studio .veya-turn {
+  padding: 9px 12px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.045);
+  max-width: 92%;
+  overflow-wrap: anywhere;
+}
+
+.conversation-studio .veya-turn b {
+  display: block;
+  color: var(--forest-mint);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.conversation-studio .veya-turn p {
+  margin: 2px 0 0;
+  color: var(--forest-ink);
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.conversation-studio .veya-turn.patient {
+  align-self: flex-end;
+  border-radius: 12px 12px 4px 12px;
+  background: #262320;
+}
+
+.conversation-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.conversation-examples button {
+  padding: 6px 11px;
+  color: #D6D3CC;
+  background: transparent;
+  border: 1px solid #35322E;
+  border-radius: 999px;
+  font-size: 12px;
+  cursor: pointer;
+  min-height: 30px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+
+.conversation-examples button:hover {
+  background: rgba(255, 255, 255, 0.08);
+  color: #FFFFFF;
+}
+
+/* Pinned bottom footer */
+.conversation-footer {
+  flex-shrink: 0;
+  padding-top: 8px;
+}
+
+.conversation-studio .assistant-type {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid #35322E;
+  border-radius: 999px;
+  display: flex;
+  align-items: center;
+  padding: 3px 4px 3px 14px;
+}
+
+.conversation-studio .assistant-type input {
+  flex: 1;
+  min-width: 0;
+  min-height: 36px;
+  background: transparent;
+  color: var(--forest-ink);
+  border: 0;
+  padding: 6px 4px;
+  box-shadow: none;
+  font-size: 14px;
+}
+
+.conversation-studio .assistant-type input::placeholder {
+  color: var(--forest-muted);
+}
+
+.conversation-studio .assistant-type button {
+  border: 0;
+  color: var(--forest-mint);
+  background: transparent;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+}
+
+.conversation-studio .assistant-type button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.conversation-studio .voice-error {
+  color: #FFD7CE;
+  background: rgba(180, 35, 24, 0.28);
+  border: 1px solid rgba(244, 199, 195, 0.32);
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.conversation-studio .veya-copy-fallback p {
+  color: var(--forest-ink);
+}
+
+.conversation-studio .veya-copy-fallback textarea {
+  background: #141311;
+  color: var(--forest-ink);
+  border-color: #35322E;
+}
+
+.conversation-privacy {
+  color: var(--forest-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  margin: 8px 0 0;
+  text-align: center;
+}
+
+/* Support / help split layout */
+.ticket-voice-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+  margin-bottom: 24px;
+}
+
+.ticket-voice-layout > .conversation-studio {
+  position: sticky;
+  top: 84px;
+}
+
+.ticket-review-note {
+  background: var(--secondary);
+  border: 1px solid var(--accent-border);
+  padding: 13px 15px;
+  border-radius: 10px;
+  color: var(--foreground);
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+
+@media (max-width: 900px) {
+  .veya-booking.guided-booking .booking-grid,
+  .ticket-voice-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto;
+  }
+  .guided-booking .conversation-studio {
+    grid-column: 1;
+    grid-row: auto;
+    height: min(600px, calc(100dvh - 120px));
+    min-height: 480px;
+  }
+  .guided-booking .booking-fields,
+  .guided-booking .booking-side {
+    grid-column: 1;
+    grid-row: auto;
+  }
+  .ticket-voice-layout > .conversation-studio {
+    position: static;
+  }
+  .veya-booking .conversation-studio,
+  .conversation-studio {
+    padding: 14px 14px 12px;
+  }
+}

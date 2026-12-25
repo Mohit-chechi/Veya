@@ -10,10 +10,11 @@ import { BookingDialog } from './booking-dialog';
 import { VerifyPage } from './auth-pages';
 const stepIndex = { patient: 0, visit: 1, time: 2, review: 3 } as const;
 const firstMessage = 'Hi, I’m Veya. Tell me who the visit is for, or the doctor and time you have in mind.';
-export function BookingPage({ doctorId, voice = false, reception = false }: {
+export function BookingPage({ doctorId, voice = false, reception = false, voiceFallback = false }: {
     doctorId?: string;
     voice?: boolean;
     reception?: boolean;
+    voiceFallback?: boolean;
 }) {
     const { clinic, actor, loading, error: clinicError, refresh } = useClinic();
     const [draft, setDraft] = useState<Draft | null>(null);
@@ -77,7 +78,7 @@ export function BookingPage({ doctorId, voice = false, reception = false }: {
         return; const seq = ++slotsSeq.current; setSlotLoading(true); void api<Slot[]>(`/slots?doctorId=${draft.doctorId}&date=${draft.date}&visitType=${draft.visitType}`).then(s => { if (seq === slotsSeq.current)
         { setSlots(s); if (!s.length) void api('/events', { method: 'POST', body: { type: 'no_availability', recordId: draft.id, reason: 'no_slot' } }).catch(() => {}); } }).catch(e => { if (seq === slotsSeq.current)
         setError(e.message); }).finally(() => { if (seq === slotsSeq.current)
-        setSlotLoading(false); }); }, [draft?.doctorId, draft?.date, draft?.visitType, draft?.version, slotRefresh]);
+        setSlotLoading(false); }); }, [draft?.doctorId, draft?.date, draft?.visitType, slotRefresh]);
     const patch = useCallback((values: Partial<Draft>) => { if (values.doctorId || values.date || values.visitType) { setMatching(null); setShowAll(false); } setReviewing(false); setError(''); pending.current = pending.current.catch(() => { }).then(async () => { const current = draftRef.current; if (!current)
         return; try {
         const updated = await api<Draft>(`/drafts/${current.id}`, { method: 'PATCH', body: { version: current.version, patch: values } });
@@ -234,10 +235,10 @@ export function BookingPage({ doctorId, voice = false, reception = false }: {
     finally {
         setBusy(false);
     } }
-    if (loading) return <PageLoading/>;
-    if (!clinic) return <div className="page-container"><ErrorBox message={clinicError || 'Clinic unavailable'} retry={() => void refresh()}/></div>;
+    if (loading) return <PageLoading variant="split" />;
+    if (!clinic) return <div className="page-container"><ErrorBox message={clinicError || 'Clinic unavailable'} retry={() => void refresh()} showSupport /></div>;
     if (reception && actor?.kind !== 'staff') return <ErrorBox message="Sign in as reception to use desk booking."/>;
-    if (!draft) return error ? <div className="page-container"><ErrorBox message={error}/></div> : <PageLoading/>;
+    if (!draft) return error ? <div className="page-container"><ErrorBox message={error} showSupport /></div> : <PageLoading variant="split" />;
 
     const doctor = clinic.doctors.find(item => item.id === draft.doctorId);
     const currentSlots = matching && !showAll ? matching.filter(option => slots.some(slot => slot.start === option.start)) : slots;
@@ -275,6 +276,7 @@ export function BookingPage({ doctorId, voice = false, reception = false }: {
                     <label className="check-label"><input type="checkbox" checked={draft.intakeApproved} onChange={event => void patch({ intakeApproved: event.target.checked })}/>Share this note and its tags with the clinical team.</label></>;
     return <div className={reception ? 'veya-booking reception-booking' : `page-container booking-container veya-booking ${assistant ? 'guided-booking' : 'manual-booking'}`}>
         <div className="booking-heading"><div><Link href={reception ? '/staff/appointments' : '/'} className="text-link"><ArrowLeft size={15}/>{reception ? 'Calendar' : 'Home'}</Link><h1>{reception ? 'New reception booking' : assistant ? 'Book with Veya.' : 'Book an appointment.'}</h1><p>{assistant ? "Speak or type. Follow your appointment as it takes shape." : "Choose a doctor, a date and a time."}</p>{assistant && <p className="veya-account-state" role="status">{signedInAccount || 'Guest · not signed in'}</p>}</div>{!reception && <Link className="btn outline" href={assistant ? '/book' : '/assistant'}>{assistant ? <CalendarDays size={17}/> : <AudioLines size={17}/>} {assistant ? 'Use manual form' : 'Use voice booking'}</Link>}</div>
+        {voiceFallback && !assistant && <div className="veya-voice-error-banner" role="status"><AudioLines size={17} aria-hidden="true" /> Awaaz kaam nahi kar rahi — yahan type karein. All live clinic slots remain available below.</div>}
         {error && <ErrorBox message={error}/>}
         {immediateHelp && <div className="immediate-help" role="alert"><h3>Immediate help comes first</h3><p>{clinic.immediateHelp}</p><strong>India emergency number: 112</strong><button className="btn outline" onClick={async () => { try { accept(await api<Draft>(`/drafts/${draft.id}/acknowledge-help`, { method: 'POST', body: { acknowledged: true } })); setImmediateHelp(false); liveSyncRef.current?.(); } catch (e) { setError(e instanceof Error ? e.message : 'Could not resume booking.'); } }}>I understand — return to booking</button></div>}
         <div className="booking-grid">

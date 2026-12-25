@@ -119,7 +119,7 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
                     let peak = 0;
                     for (let i = 0; i + 1 < samples.byteLength; i += 2)
                         peak = Math.max(peak, Math.abs(samples.getInt16(i, true)));
-                    emitLevel(Math.min(1, peak / 12000));
+                    emitLevel(Math.min(1, Math.pow(peak / 6500, 0.72)));
                 }
             } } });
         owned.current = { socket, capture, playback, streamId: '', muted: false, playing: false };
@@ -133,6 +133,17 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
                     if (guided && !options.conversational && !owned.current.speech) return;
                     if (owned.current.speech) owned.current.speech.receivedAudio = true;
                     if (owned.current.silentTimer) { window.clearTimeout(owned.current.silentTimer); owned.current.silentTimer = undefined; }
+                    if (levelListeners.current.size > 0 && ev.data.byteLength >= 2) {
+                        const now = performance.now();
+                        if (now - lastLevelAt.current >= 36) {
+                            lastLevelAt.current = now;
+                            const samples = new DataView(ev.data);
+                            let peak = 0;
+                            for (let i = 0; i + 1 < samples.byteLength; i += 4)
+                                peak = Math.max(peak, Math.abs(samples.getInt16(i, true)));
+                            emitLevel(Math.min(1, Math.pow(peak / 8000, 0.7)));
+                        }
+                    }
                     playback.enqueue(ev.data);
                 }
                 catch (err) {
