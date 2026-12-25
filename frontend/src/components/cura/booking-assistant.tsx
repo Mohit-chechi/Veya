@@ -138,11 +138,13 @@ export function BookingAssistant({
   }, [lines]);
 
   // Rule 4 (5-rule booking safety): move keyboard focus directly to Approve when review dialog opens.
+  const confirmActive = Boolean(confirmSummary);
+  const confirmVersion = confirmSummary?.version;
   useEffect(() => {
-    if (confirmSummary) {
+    if (confirmActive) {
       approveRef.current?.focus();
     }
-  }, [confirmSummary?.version, Boolean(confirmSummary)]);
+  }, [confirmActive, confirmVersion]);
 
   const active = state !== 'idle';
   const status = muted

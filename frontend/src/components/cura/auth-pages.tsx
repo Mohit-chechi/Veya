@@ -82,7 +82,7 @@ function OtpCodeInput({
               inputsRef.current[index + 1]?.focus();
             }
           }}
-          className="h-12 w-full rounded-lg border border-[#D5D3CC] bg-white text-center font-mono text-lg font-medium text-[#0B0B0C] transition focus:border-[#0B0B0C] focus:outline-none focus:ring-2 focus:ring-[#0B0B0C]/15 disabled:opacity-60"
+          className="h-12 w-full rounded-lg border border-[#CBD5E1] bg-white text-center font-mono text-lg font-semibold text-[#0F172A] transition focus:border-[#2563EB] focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 disabled:opacity-60"
         />
       ))}
     </div>
@@ -156,21 +156,21 @@ export function VerifyPage({
   }
 
   return (
-    <div className="bg-[#FDFCFC] px-4 py-6 sm:py-8">
+    <div className="bg-[#F8FAFC] px-4 py-8 sm:py-12">
       <div className="mx-auto max-w-md">
-        <div className="rounded-2xl border border-[#E8E7E2] bg-white p-6 sm:p-7">
-          <span className="mb-4 grid size-10 place-items-center rounded-full bg-[#F4F3F0] text-[#0B0B0C]" aria-hidden="true">
-            <ShieldCheck size={20} />
+        <div className="rounded-[24px] border border-[#E2E8F0] bg-white p-6 shadow-[0_12px_32px_rgba(15,23,42,0.06)] sm:p-8">
+          <span className="mb-4 grid size-11 place-items-center rounded-2xl bg-[#EFF6FF] text-[#2563EB]" aria-hidden="true">
+            <ShieldCheck size={21} />
           </span>
-          <p className="text-xs font-medium text-[#787771]">Patient verification</p>
-          <h1 className="mt-2 font-display text-3xl font-normal tracking-[-0.025em] text-[#0B0B0C]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2563EB]">Patient verification</p>
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-[-0.025em] text-[#0F172A]">
             {actor?.kind === 'patient'
               ? 'You’re verified.'
               : challenge
               ? 'Check your email.'
               : 'Confirm it’s you.'}
           </h1>
-          <p className="mt-2.5 text-sm leading-relaxed text-[#5C5B57]">
+          <p className="mt-2.5 text-sm leading-relaxed text-[#475569]">
             {actor?.kind === 'patient'
               ? 'Your clinic choices are ready where you left them.'
               : challenge
@@ -269,43 +269,43 @@ export function StaffSignIn() {
   const [error, setError] = useState('');
 
   return (
-    <div className="bg-[#FDFCFC] px-4 py-5 sm:py-7">
-      <div className="mx-auto grid w-full max-w-5xl grid-cols-1 overflow-hidden rounded-2xl border border-[#E8E7E2] bg-white lg:grid-cols-2">
-        {/* Left photographic cinema panel (Sesame / ElevenLabs quiet confidence) */}
-        <aside className="relative hidden min-h-[450px] flex-col justify-between overflow-hidden bg-[#0D0C0B] p-7 text-white lg:flex">
+    <div className="bg-[#F4F6F8] px-4 py-6 sm:py-10">
+      <div className="mx-auto grid w-full max-w-5xl grid-cols-1 overflow-hidden rounded-[24px] border border-[#E2E8F0] bg-white shadow-[0_14px_38px_rgba(15,23,42,0.06)] lg:grid-cols-2">
+        {/* Left photographic slate panel (Reference C operational workspace) */}
+        <aside className="relative hidden min-h-[450px] flex-col justify-between overflow-hidden bg-[#0F172A] p-8 text-white lg:flex">
           <img
             src="/images/clinic-space.jpg"
             alt="Veya Clinic interior lounge"
-            className="absolute inset-0 h-full w-full object-cover opacity-55"
+            className="absolute inset-0 h-full w-full object-cover opacity-50"
           />
-          <div className="absolute inset-0 bg-gradient-to-t from-[#0D0C0B] via-[#0D0C0B]/45 to-[#0D0C0B]/40" />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#0F172A] via-[#0F172A]/55 to-[#0F172A]/45" />
 
           <div className="relative z-10">
-            <span className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-medium text-white backdrop-blur-md">
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1 text-xs font-semibold text-white backdrop-blur-md">
               <Stethoscope size={13} aria-hidden="true" />
               Staff workspace
             </span>
-            <h2 className="mt-6 font-display text-3xl font-normal leading-snug tracking-[-0.02em] text-white">
+            <h2 className="mt-6 font-display text-3xl font-bold leading-snug tracking-[-0.02em] text-white">
               One clinic.
               <br />
               One shared calendar.
             </h2>
-            <p className="mt-3 max-w-sm text-sm leading-relaxed text-white/80">
+            <p className="mt-3 max-w-sm text-sm leading-relaxed text-[#CBD5E1]">
               Coordinate arrivals, doctor consultations, billing requests, and operational signals with role-scoped access.
             </p>
           </div>
 
-          <ul className="relative z-10 space-y-2.5 text-xs text-white/80">
+          <ul className="relative z-10 space-y-2.5 text-xs text-[#E2E8F0]">
             <li className="flex items-center gap-2.5">
-              <CalendarDays size={14} className="shrink-0 text-[#F2E6D7]" aria-hidden="true" />
+              <CalendarDays size={14} className="shrink-0 text-[#60A5FA]" aria-hidden="true" />
               Real-time sync with voice &amp; manual bookings
             </li>
             <li className="flex items-center gap-2.5">
-              <Lock size={14} className="shrink-0 text-[#F2E6D7]" aria-hidden="true" />
+              <Lock size={14} className="shrink-0 text-[#60A5FA]" aria-hidden="true" />
               Role-protected records &amp; audit trail
             </li>
             <li className="flex items-center gap-2.5">
-              <ShieldCheck size={14} className="shrink-0 text-[#F2E6D7]" aria-hidden="true" />
+              <ShieldCheck size={14} className="shrink-0 text-[#60A5FA]" aria-hidden="true" />
               Zero patient audio or transcripts retained
             </li>
           </ul>
@@ -327,14 +327,14 @@ export function StaffSignIn() {
               .finally(() => setBusy(false));
           }}
         >
-          <span className="mb-4 grid size-10 place-items-center rounded-full bg-[#F4F3F0] text-[#0B0B0C] lg:hidden" aria-hidden="true">
+          <span className="mb-4 grid size-11 place-items-center rounded-2xl bg-[#EFF6FF] text-[#2563EB] lg:hidden" aria-hidden="true">
             <Stethoscope size={19} />
           </span>
-          <p className="text-xs font-medium text-[#787771]">Veya Clinic · Staff workspace</p>
-          <h1 className="mt-2 font-display text-3xl font-normal tracking-[-0.025em] text-[#0B0B0C]">
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#2563EB]">Veya Clinic · Staff workspace</p>
+          <h1 className="mt-2 font-display text-3xl font-bold tracking-[-0.025em] text-[#0F172A]">
             Sign in to workspace
           </h1>
-          <p className="mt-2 text-sm text-[#5C5B57]">
+          <p className="mt-2 text-sm text-[#475569]">
             Your clinic role determines which records and actions are available.
           </p>
           <label htmlFor="staff-email">Staff email</label>

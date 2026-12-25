@@ -147,8 +147,8 @@ p {
 }
 
 .btn.primary:disabled {
-  background: #E5E4DF;
-  color: #787771;
+  background: #E2E8F0;
+  color: #64748B;
   box-shadow: none;
   opacity: 1;
 }
@@ -1970,7 +1970,7 @@ p {
 
 .records-table td {
   padding: 14px 16px;
-  border-bottom: 1px solid #E8E7E2;
+  border-bottom: 1px solid #E2E8F0;
   color: var(--foreground);
   vertical-align: middle;
 }
@@ -2009,7 +2009,7 @@ p {
   align-items: flex-start;
   padding: 15px 18px;
   gap: 12px;
-  border-bottom: 1px solid #E8E7E2;
+  border-bottom: 1px solid #E2E8F0;
   text-decoration: none;
   color: inherit;
   transition: background-color 140ms ease;
