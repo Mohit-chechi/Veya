@@ -14,42 +14,41 @@ Use this skill for all frontend upgrades in `d:\veyaAi-project\frontend`. It com
 
 ## Required Context Before Editing
 
-Read these two project guides first (only the relevant sections):
-1. [Frontend UI Guide](../../../docs/FRONTEND_UI_GUIDE.md) — accepted/rejected libraries, voice states, safety rules, and page specs.
-2. [Master Work Plan](../../../docs/MASTER_WORK_PLAN.md) — active frontend & AI UX tasks.
+Read only the relevant sections of:
+1. [VEYA_BUILD_SPEC.md](../../../VEYA_BUILD_SPEC.md) — authoritative V1/V2/V3 scope, routes, RBAC, and safety gates.
+2. [DESIGN.md](../../../DESIGN.md) — active **Veya Luminous Clinical Blue** system locked from `docs/design-references/`.
+3. [MASTER_WORK_PLAN.md](../../../docs/MASTER_WORK_PLAN.md) — technical debt & cleanup checklist.
 
 ## Stack & Design Rules
 
-1. **Existing Stack Only:** Next.js `16.5`, React `19.3`, Tailwind CSS v4 (`frontend/src/app/globals.css`), `shadcn/ui` (`components.json`), `radix-ui`, `lucide-react`, and already-installed `motion/react` (`motion@^15.0.2`).
-2. **Approved Additions Only:**
-   - **Dashboard charts:** Official `shadcn/ui` Charts (`npx shadcn@latest add chart` using Recharts v3) wired to CSS variables in `globals.css`.
-   - **Voice waveform:** Canvas-based `<Waveform data={...} />` / `ScrollingWaveform` pattern (e.g., from `ui.elevenlabs.io/docs/components/waveform`). **NEVER** use `MicrophoneWaveform` (duplicate `getUserMedia`).
-   - **Prebuilt registry UI:** Downloaded Magic UI registry components (`frontend/src/components/ui/`: `bento-grid`, `blur-fade`, `border-beam`, `animated-shiny-text`, `dot-pattern`, `marquee`, `shimmer-button`, `animated-grid-pattern`) adapted to `motion/react` and `lucide-react`, plus selective `originui.com` primitives.
-   - **Forbidden libraries:** Do **NOT** install LiveKit (`@livekit/components-react`), GSAP (`ScrambleTextPlugin`), Tremor (`@tremor/react`), `assistant-ui`, `cult-ui`, `Aceternity`, `8bitcn`, or any 3D/WebGL packages.
-3. **Visual Tone (Bright Clinical Blue — see `DESIGN.md`):**
-   - Patient/Staff pages: snow canvas (`#F8FAFC`), crisp white cards (`#FFFFFF`), midnight slate ink (`#0F172A`), muted ink (`#475569`), electric blue accent (`#2563EB`, hover `#1D4ED8`), sky accent (`#0EA5E9` / `#38BDF8`), soft blue (`#EFF6FF`). *(Retired warm-ivory `#F6F4EF` / muted-teal `#0F5C4D` palette must NOT be reintroduced.)*
-   - Midnight navy sanctuary (`#0B1220`, `#142038` elevated, `#1E293B` border, `#BAE6FD` highlight) for `.conversation-studio` (`/assistant`), Staff Sidebar, and Home closing CTA.
-   - Typography: `Plus Jakarta Sans` + `JetBrains Mono` (`>=16px` body in voice studio), generous breathing room, no glitch/scramble effects, and always show designed **empty**, **error** (with clinic phone), and **slow-network/offline** states.
+1. **Existing Stack Only:** Next.js `16.5`, React `19.3`, Tailwind CSS v4 (`frontend/src/app/globals.css`), `shadcn/ui` (`components.json`), `radix-ui`, `lucide-react`, `recharts`, and `motion/react` (`motion@^15.0.2`).
+2. **Forbidden Libraries:** Do **NOT** install LiveKit (`@livekit/components-react`), GSAP (`ScrambleTextPlugin`), Tremor (`@tremor/react`), `assistant-ui`, `cult-ui`, `Aceternity`, `8bitcn`, `shadcn.io` Pro blocks, or heavy 3D/WebGL packages.
+3. **Visual System (`DESIGN.md` — Veya Three-Surface Luminous System):**
+   - **Unified brand accent, THREE distinct surface identities** — do **not** flatten all three into one generic blue theme!
+   - **Public (`/`–`/verify`, APPROVED):** Follow `reference-a-public-landing.jpg` — **blue, lavender, and coral** storytelling (white nav, blue/coral/lavender hero gradient, `#EFF6FF` ice-blue panels, rounded white doctor/service cards, `#0B1220` navy footer). Zero fake metrics or ratings.
+   - **Patient (`/my/*`, APPROVED):** Follow `reference-b-patient-dashboard.png` — **mint, ice blue, and white** with Royal Blue `#2563EB` accents (`#EFF6FF` + `#F2FAF7` / `#EBFBF4` airy wash, compact sidebar, centered educational SVG body outline, 4 flanking white cards showing real data or honest empty states, `112` notice). Do not copy coral/lavender marketing gradients here.
+   - **Staff (`/staff/*`, APPROVED layout + `#2563EB`):** Follow `reference-c-staff-workspace.jpg` layout (`MediCore` grouped sidebar, pill tabs, 4 tabular KPI cards, horizontal lifecycle tracker, dense queue table) on **professional operational neutral surfaces** (`#F4F6F8` / `#FFFFFF`) with **restrained** Royal Blue `#2563EB` accents (no `MediCore` teal/lime, no decorative gradients, no mint wash behind tables).
+   - **Core Tokens:** Royal Blue `#2563EB` (`#1D4ED8` hover), Slate Ink `#0F172A` / `#475569` / `#64748B`, Border `#E2E8F0`, Emerald `#059669`/`#ECFDF5` (confirmed), Amber `#B45309`/`#FFFBEB` (waiting/advisory), Red `#B91C1C`/`#FEF2F2` (error/urgent).
+   - **Typography:** `Plus Jakarta Sans` (headings) + `Inter` (body/UI) + `JetBrains Mono` (references/IDs) with `tabular-nums`. Always design **loading**, **empty**, **error** (with clinic phone), and **offline** states.
+   - *(Retired themes must NOT be reintroduced: Warm Ivory/Teal, Magic UI clutter, and Porcelain Gallery & Obsidian — preserved on branch `checkpoint/pre-veya-v1-migration`.)*
 
 ## Voice & Safety Hard Rules (`/assistant`, `/book`, `/help`)
 
-1. **Single Audio Pipeline:** All mic capture lives in `use-clinic-voice.ts` (`PcmConversionManager` + `AudioWorklet`). Never call `navigator.mediaDevices.getUserMedia()` in UI components.
-2. **No 60fps React Re-Renders:** Audio reactivity (both mic input and `pcm-playback.ts` `AnalyserNode` output) must read from **mutable refs** inside a `<canvas>` `requestAnimationFrame` loop—never `setState` per audio frame.
-3. **Reduced Motion in JS:** Always guard `<canvas>` `requestAnimationFrame` loops with Motion's `useReducedMotion()` (CSS `prefers-reduced-motion` does not pause JS `rAF`).
-4. **Confirming State (5-Rule Safety Spec):**
-   - Bind confirmation token to `draft.version`.
-   - Disable barge-in / gate outbound mic chunks during review readback.
-   - Display authoritative server strings (patient, doctor, date, time, fee), never AI paraphrase.
-   - Commit only via the Approve button (`role="dialog"` / move keyboard focus to Approve + `aria-live="polite"`) or an explicit phrase (`"yes, confirm"` / `"haan, confirm karo"`—never bare `"haan"`).
-   - On ~30s silence after readback, disarm and return to `listening`.
-5. **Zero Client Transcript Storage:** Never write conversation turns or audio to `localStorage`, `sessionStorage`, or `indexedDB`. An in-memory last-TTS PCM replay buffer for `"Repeat"` is allowed and must clear on call end/unmount.
-6. **Bilingual Privacy Notice:** Display `"Hum aapki awaaz save nahi karte · Live voice via Google Gemini"` visibly in `idle` and `listening` states.
-7. **Client Error Boundaries:** `error.tsx` must be a Client Component using a static/`NEXT_PUBLIC_CLINIC_PHONE` fallback rather than async data fetching; pair `navigator.onLine === false` with `BackendStatusProvider`.
+1. **Single Audio Pipeline:** All mic capture lives in `use-clinic-voice.ts` (`PcmConversionManager` + `AudioWorklet` + `PcmPlayback`). Never call `navigator.mediaDevices.getUserMedia()` in UI components. Delete `request-dictation.ts` so `/help` uses the same pipeline.
+2. **No 60fps React Re-Renders:** Audio reactivity (mic input and `PcmPlayback` output) must read from **mutable refs** inside a `<canvas>` `requestAnimationFrame` loop—never `setState` per audio frame. Guard JS `rAF` loops with Motion's `useReducedMotion()`.
+3. **Booking Confirmation Safety (5 Rules):**
+   - Bind confirmation token to exact `BookingDraft.version`.
+   - Render/read authoritative server strings only (patient, doctor, date, time, fee, approved note).
+   - Invalidate previous review token immediately on any draft edit.
+   - Disable barge-in / gate outbound mic chunks during readback; commit only via Approve button (`role="dialog"`, focus moved to Approve, `aria-live="polite"`) or tightened explicit phrase (never bare `"yes"` / `"haan"`).
+   - Disarm on expiry (~30s silence / 10m token), interruption, or failure; show success **only** after server confirmation.
+4. **Zero Client Transcript Storage:** Never write conversation turns or audio to `localStorage`, `sessionStorage`, or `indexedDB`. Ephemeral in-memory last-TTS PCM replay for `"Repeat"` is allowed and must clear on call end/unmount.
+5. **Bilingual Privacy Notice:** Keep `"Hum aapki awaaz save nahi karte · Live voice via Google Gemini"` visibly rendered.
+6. **Client Error Boundaries:** `error.tsx` must stay a Client Component using `NEXT_PUBLIC_CLINIC_PHONE` (matching clinic config, not a mismatched hardcoded number).
 
 ## Verification Checklist After Any Edit
 
-Run these before marking frontend work done:
-1. `npm --prefix frontend run typecheck` (must exit `0`)
-2. `npm --prefix frontend run lint` (0 errors; do not introduce new warnings or minified single-line JSX)
-3. `npm --prefix frontend run build` (must exit `0`)
-4. Visually inspect both desktop (`1440px`) and mobile (`390px`) layouts when modifying UI screens, confirming no horizontal overflow and clean keyboard focus.
+1. `npm --prefix frontend run typecheck` (exit `0`)
+2. `npm --prefix frontend run lint` (0 errors; do not introduce warnings or single-line minified JSX)
+3. `npm --prefix frontend run build` (exit `0`)
+4. Visually inspect desktop (`1440px`), tablet (`768px`), and mobile (`390px` / `320px`) with zero horizontal overflow and clean keyboard focus.

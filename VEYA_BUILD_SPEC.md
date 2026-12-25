@@ -150,27 +150,24 @@ All mutating routes enforce exact `req.headers.origin === env.FRONTEND_ORIGIN` (
 |---|---|---|---|
 | 1 | Warm Ivory (`#F6F4EF`) + Muted Teal (`#0F5C4D`) | [CURAAI_BLUEPRINT.md](docs/CURAAI_BLUEPRINT.md), [FRONTEND_UI_GUIDE.md](docs/FRONTEND_UI_GUIDE.md) | Retired (mark docs historical) |
 | 2 | Bright Clinical Blue (`#2563EB`) + Magic UI + Navy | [.agents/skills/veya-frontend/SKILL.md](.agents/skills/veya-frontend/SKILL.md) | Retired (update `SKILL.md` after ref images land) |
-| 3 | **Porcelain Gallery & Obsidian** (`#FDFCFC`, `#0B0B0C`, `#0D0C0B` espresso stage, `Space Grotesk` + `Inter` + `JetBrains Mono`) | [DESIGN.md](DESIGN.md), [globals.css](frontend/src/app/globals.css), [layout.tsx](frontend/src/app/layout.tsx), [veya-home.tsx](frontend/src/components/cura/veya-home.tsx), `veya.css`, `cura.css`, `conversation.css`, `workflows.css` | **Active UNTIL Reference A & B image files are added to the repo; then explicitly retired** |
-| 4 | **Target System — Reference A (Public) + Reference B (Patient Dashboard) + Operational Staff** | Described in owner's brief; **image files NOT YET in repository** | **Target for V1 visual migration (after Gate 2.2)** |
+| 3 | **Porcelain Gallery & Obsidian** (`#FDFCFC`, `#0B0B0C`, `#0D0C0B` espresso stage, `Space Grotesk` + `Inter` + `JetBrains Mono`) | Preserved on branch `checkpoint/pre-veya-v1-migration` (`3f9355b`); currently still in `globals.css` until V1.2 code migration | **RETIRED** (pending V1.2 stylesheet replacement) |
+| 4 | **Veya Three-Surface Luminous System — common `#2563EB` accent across 3 distinct surface identities** | Saved in `docs/design-references/` and documented in [DESIGN.md](DESIGN.md) | **Ref A, Ref B & Ref C all APPROVED** |
 
-### 2.2 Mandatory Reference Asset Gate (Before Editing Any Styles)
+### 2.2 Reference Assets & Approval Status (`docs/design-references/`)
 
-> **CRITICAL:** Neither visual reference screenshot currently exists in `d:\veyaAi-project`. Do **not** guess exact hex colors, gradients, shadows, or anatomy art until the actual files are placed in the repository.
+| Surface | Saved Asset | Approval | Surface Identity & Notes |
+|---|---|---|---|
+| **Public (`/`–`/verify`)** | [reference-a-public-landing.jpg](docs/design-references/reference-a-public-landing.jpg) | **APPROVED** | **Blue, lavender & coral** — `MediCare+` wide light healthcare site: white nav, blue/coral/lavender gradient hero, ice-blue panels, rounded white doctor & service cards, booking panel, `#0B1220` navy footer. Omit fake metrics (`96%`, `144 reviews`, `120+ ICU`, `<5 min`, `24/7`). |
+| **Patient (`/my/*`)** | [reference-b-patient-dashboard.png](docs/design-references/reference-b-patient-dashboard.png) | **APPROVED** | **Mint, ice blue & white, with Royal Blue accents** — Generated via **StitchMCP** (`projects/10448509356542877508/screens/87f8dd90777345eeb0875fd7f1a73d84`): airy mint/ice-blue wash, compact sidebar, educational SVG body outline with intake tag pins, 4 flanking white cards (real V1 data + honest `"Not recorded"` state), visit timeline, and `112` emergency box. Implementation fixes in V1.3: no wrapping ref ID pills, no truncated timeline IDs, and amber (`#FFFBEB`/`#B45309`) instead of rose for `"Waiting for clinic"`. |
+| **Staff & Clinical (`/staff/*`)** | [reference-c-staff-workspace.jpg](docs/design-references/reference-c-staff-workspace.jpg) | **APPROVED** *(layout + `#2563EB`)* | **Professional operational neutrals with restrained Royal Blue accents** — `MediCore` layout & density (grouped sidebar, rounded workspace frame, pill tabs, 4 tabular KPI cards, horizontal lifecycle tracker, dense queue table). Re-skinned from `MediCore` teal/lime to restrained `#2563EB` accents only. |
 
-Required files to commit first:
-- `docs/design-references/reference-a-public-landing.png` — Public landing page before authentication (MediCare+-style wide light healthcare site: white nav shell, blue/coral/lavender gradient hero, clinician photography, blue rounded CTAs, rounded white service & doctor cards, booking panel).
-- `docs/design-references/reference-b-patient-dashboard.png` — Patient health dashboard after authentication (soft mint/sky pastel backdrop, central anatomical illustration, floating white rounded summary cards).
+**Three distinct surface identities (do NOT flatten all three into one generic blue theme):**
+- **Public pages:** Follow Reference A — **blue, lavender, and coral** storytelling with `#2563EB` CTAs, `Plus Jakarta Sans` + `Inter` + `JetBrains Mono`, and `#0B1220` footer.
+- **Patient portal (`/my/*`):** Follow Reference B (once visually approved) — **mint, ice blue, and white** with `#2563EB` accents (no coral/lavender marketing gradients). In **V1**, the body outline is a static educational SVG mapped deliberately to the 13 `bodyAreas` intake tags; in **V2**, it becomes the interactive SVG patient body map.
+- **Staff & clinical workspace (`/staff/*`):** Follow Reference C — **professional operational neutral surfaces** (`#F4F6F8` / `#FFFFFF`, hairline `#E2E8F0` borders) with **restrained** `#2563EB` accents only; no marketing gradients, no mint wash behind tables, clear separation across all 5 roles.
+- **Voice Studio (`/assistant`):** Share Veya's brand tokens while preserving high-contrast readability (`>=16px` body), `VoiceOrb`, 5-rule inline `confirming` dialog, and honest bilingual privacy copy.
 
-**Retirement trigger for Porcelain Gallery & Obsidian:**
-Once both image files exist under `docs/design-references/`:
-1. Extract exact semantic tokens (colors, gradients, radii, shadows, spacing, type weights) directly from those two images into `frontend/src/app/globals.css` and update `DESIGN.md`.
-2. Update [.agents/skills/veya-frontend/SKILL.md](.agents/skills/veya-frontend/SKILL.md) to reflect the finalized system (removing stale Bright Clinical Blue and any Porcelain-only instructions).
-3. Explicitly mark Porcelain Gallery & Obsidian retired in `DESIGN.md`.
-4. Migrate styling per experience surface — **do not** force one layout across all three:
-   - **Public pages (`/`, `/doctors`, `/services`, `/clinic`, `/body-guide`, `/book`, `/help`, `/privacy`, `/verify`):** Follow **Reference A** (bright modern healthcare surfaces, controlled blue/coral/lavender gradient hero, rounded white cards, blue primary CTA, clear booking entry). Preserve `VoiceOrb` only inside `/assistant` (or as a subtle voice-mode cue if it fits Reference A cleanly — do not force an obsidian hero).
-   - **Patient portal (`/my/*`):** Follow **Reference B** (airy pastel mint/sky backdrop, central educational illustration with floating rounded white summary cards showing **only real authorized data** or honest `"Not recorded"` / `"No upcoming visit"` states). Note: in **V1**, the central visual is a lightweight **static/SVG** clinic-health & `bodyAreas` navigation graphic (no fake vitals, no lung/organ diagnostic claims). In **V2**, it becomes the interactive SVG patient body map.
-   - **Staff & clinical workspace (`/staff/*`):** Share the same font family, button/input/border tokens, and icon system (`lucide-react`), **without** marketing gradients or anatomical hero art. Prioritize high-legibility operational density, light neutral canvas, clear status badges, and role-safe visual separation.
-   - **Voice Studio (`/assistant`):** Integrate cleanly with the new brand tokens while preserving high-contrast readability (`>=16px` body), clear state indicators (`idle`, `listening`, `thinking`, `speaking`, `confirming`, `muted`, `error`), and honest bilingual privacy copy.
+*(Porcelain Gallery & Obsidian is formally retired in [DESIGN.md](DESIGN.md) and [.agents/skills/veya-frontend/SKILL.md](.agents/skills/veya-frontend/SKILL.md), preserved on branch `checkpoint/pre-veya-v1-migration`; `frontend/src/app/globals.css` and all application code stay untouched until design review completes and V1.2 begins.)*
 
 ### 2.3 Media & Imagery Honesty Rules
 
@@ -340,10 +337,10 @@ Once the DB split is live and verified, V2 adds a **lightweight, patient-reporte
 
 ## 6. Recommended Execution Order & Definition of Done
 
-1. **Secure the current working tree (Step 1):** Inspect `git status` and review uncommitted changes; create a safe checkpoint (branch/commit) **without** discarding or overwriting the existing Porcelain Gallery & Obsidian redesign.
-2. **Add the two reference screenshots (Step 2):** Place `docs/design-references/reference-a-public-landing.png` and `docs/design-references/reference-b-patient-dashboard.png` in the repository.
-3. **Finalize the design system (Step 3 / V1.0):** Update `DESIGN.md`, `globals.css`, and [.agents/skills/veya-frontend/SKILL.md](.agents/skills/veya-frontend/SKILL.md) using the actual reference images. Retire Porcelain Gallery & Obsidian only after both references are present.
-4. **Execute V1.1 technical cleanup:** Fix `TD-01`–`TD-07`, clean dead AI code + `request-dictation.ts`, gate CallSathi legacy routes, format/lint cleanup, and add `npm run seed` before expanding UI.
+1. **Secure the current working tree (Step 1 — DONE):** Checkpoint branch `checkpoint/pre-veya-v1-migration` created at `3f9355b` (`main` untouched at `e21f772`), preserving Porcelain Gallery & Obsidian + docs safely.
+2. **Add all three reference assets (Step 2 — DONE):** Saved `reference-a-public-landing.jpg` (`MediCare+`), `reference-b-patient-dashboard.png` (Stitch-generated Veya Patient Portal), and `reference-c-staff-workspace.jpg` (`MediCore` layout reference) in `docs/design-references/`.
+3. **Finalize the design system (Step 3 — DONE; `globals.css` swapped in V1.2):** [DESIGN.md](DESIGN.md) and [.agents/skills/veya-frontend/SKILL.md](.agents/skills/veya-frontend/SKILL.md) locked with the common Royal Blue `#2563EB` accent and **three distinct surface identities** (Public: blue/lavender/coral; Patient: mint/ice-blue/white; Staff: neutral operational). **Reference A, B & C all APPROVED.**
+4. **Execute V1.1 technical cleanup (IN PROGRESS):** Fix `TD-01`–`TD-07` (including `error.tsx`, `provider.tsx`, and `request-pages.tsx` phone mismatch), clean dead AI code + `request-dictation.ts`, gate CallSathi legacy routes, and verify builds + regression tests before expanding UI.
 5. **Implement V1.2–V1.5:** Redesign public website (Reference A), patient portal `/my/*` (Reference B language on real existing data), and staff workspace `/staff/*` (operational density, all 5 roles) separately; finish Voice Studio 5-rule `confirming` dialog + playback reactivity; run Vitest/Playwright/CI, all 6 security regression tests, 20–30 live Gemini Hinglish evals, physical-mic QA, 30-min soak test, 6-viewport responsive & WCAG 2.2 AA audit, real OTP delivery, and pilot sign-off.
 6. **Only then begin V2:** Normalize the database (multi-bucket 15-min slot locks across every overlapping interval + shared `MongoClient` + transactions) before introducing the lightweight patient health companion.
 7. **Only after all 5 V3 legal/clinical/security/storage/product gates are signed off:** start **V3** (full PHR/EHR).
