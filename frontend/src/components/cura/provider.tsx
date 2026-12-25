@@ -282,12 +282,14 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
                   Demo mode
                 </span>
               )}
-              <Link
-                href="/staff/appointments/new"
-                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
-              >
-                <CalendarDays size={14} /> New booking
-              </Link>
+              {actor?.role === 'reception' && path !== '/staff' && (
+                <Link
+                  href="/staff/appointments/new"
+                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+                >
+                  <CalendarDays size={14} /> New booking
+                </Link>
+              )}
             </div>
           </header>
           <main className="staff-content">{children}</main>

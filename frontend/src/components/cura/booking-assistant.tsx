@@ -7,6 +7,7 @@ import {
   Copy,
   Mic,
   MicOff,
+  RotateCcw,
   Send,
   PhoneOff,
   ShieldCheck,
@@ -77,6 +78,20 @@ export function CopyBookingChat({ lines }: { lines: ConversationLine[] }) {
   );
 }
 
+export interface BookingConfirmSummary {
+  patientName: string;
+  doctorName: string;
+  visitLabel: string;
+  dateLabel: string;
+  timeLabel: string;
+  fee: number;
+  noteShared: boolean;
+  version: number;
+  busy: boolean;
+  onApprove: () => void;
+  onEdit: () => void;
+}
+
 export function BookingAssistant({
   lines,
   state,
@@ -90,6 +105,9 @@ export function BookingAssistant({
   mode = 'appointment',
   subscribeLevel,
   busy = false,
+  hasReplay = false,
+  onRepeat,
+  confirmSummary,
 }: {
   lines: ConversationLine[];
   state: string;
@@ -105,14 +123,26 @@ export function BookingAssistant({
   mode?: 'appointment' | 'request';
   busy?: boolean;
   subscribeLevel?: (listener: (level: number) => void) => () => void;
+  hasReplay?: boolean;
+  onRepeat?: () => void;
+  confirmSummary?: BookingConfirmSummary;
 }) {
   const history = useRef<HTMLDivElement>(null);
+  const approveRef = useRef<HTMLButtonElement>(null);
+  const [language, setLanguage] = useState<'Hinglish' | 'English'>('Hinglish');
 
   useEffect(() => {
     if (history.current) {
       history.current.scrollTop = history.current.scrollHeight;
     }
   }, [lines]);
+
+  // Rule 4 (5-rule booking safety): move keyboard focus directly to Approve when review dialog opens.
+  useEffect(() => {
+    if (confirmSummary) {
+      approveRef.current?.focus();
+    }
+  }, [confirmSummary?.version, Boolean(confirmSummary)]);
 
   const active = state !== 'idle';
   const status = muted
@@ -150,10 +180,32 @@ export function BookingAssistant({
             <MessageSquare size={14} /> Support
           </Link>
         </nav>
-        <span className="veya-voice-state">
-          <i aria-hidden="true" />
-          {active ? (muted ? 'Muted' : 'Live') : 'Ready'}
-        </span>
+        <div className="flex items-center gap-2">
+          <div className="inline-flex rounded-full border border-white/15 bg-white/5 p-0.5 text-[11px]" role="group" aria-label="Preferred language">
+            {(['Hinglish', 'English'] as const).map(lang => (
+              <button
+                key={lang}
+                type="button"
+                aria-pressed={language === lang}
+                onClick={() => {
+                  setLanguage(lang);
+                  if (active) {
+                    onType(lang === 'English' ? 'Please speak in English.' : 'Please speak in everyday Hinglish.');
+                  }
+                }}
+                className={`rounded-full px-2 py-0.5 font-medium transition ${
+                  language === lang ? 'bg-[#2563EB] text-white' : 'text-[#CBD5E1] hover:text-white'
+                }`}
+              >
+                {lang}
+              </button>
+            ))}
+          </div>
+          <span className="veya-voice-state">
+            <i aria-hidden="true" />
+            {confirmSummary ? 'Confirming' : active ? (muted ? 'Muted' : 'Live') : 'Ready'}
+          </span>
+        </div>
       </div>
 
       {/* 2. Fixed centerpiece: reactive Voice Orb + single status + primary control */}
@@ -191,7 +243,68 @@ export function BookingAssistant({
               {muted ? 'Unmute' : 'Mute'}
             </button>
           )}
+          {active && hasReplay && onRepeat && (
+            <button
+              className="btn outline"
+              type="button"
+              onClick={onRepeat}
+              aria-label="Repeat Veya's last reply"
+            >
+              <RotateCcw size={15} />
+              Repeat
+            </button>
+          )}
         </div>
+
+        {/* Inline 5-Rule Authoritative Confirmation Gate */}
+        <AnimatePresence>
+          {confirmSummary && (
+            <motion.div
+              role="dialog"
+              aria-modal="false"
+              aria-live="polite"
+              aria-label="Confirm appointment details"
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 6 }}
+              transition={{ duration: 0.16 }}
+              className="mt-4 w-full rounded-2xl border border-[#60A5FA]/50 bg-[#111B2E] p-4 text-left text-xs text-[#E2E8F0] shadow-lg"
+            >
+              <p className="text-[10px] font-semibold uppercase tracking-[0.08em] text-[#93C5FD]">
+                Server review · Draft v{confirmSummary.version}
+              </p>
+              <dl className="mt-2 space-y-1 tabular-nums">
+                <div className="flex justify-between gap-2"><dt className="text-[#94A3B8]">Patient</dt><dd className="font-semibold text-white">{confirmSummary.patientName}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[#94A3B8]">Doctor</dt><dd className="font-semibold text-white">{confirmSummary.doctorName}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[#94A3B8]">Visit</dt><dd>{confirmSummary.visitLabel}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[#94A3B8]">When</dt><dd>{confirmSummary.dateLabel} · {confirmSummary.timeLabel} IST</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[#94A3B8]">Fee</dt><dd className="font-bold text-white">₹{confirmSummary.fee}</dd></div>
+                <div className="flex justify-between gap-2"><dt className="text-[#94A3B8]">Note shared</dt><dd>{confirmSummary.noteShared ? 'Yes (approved)' : 'No'}</dd></div>
+              </dl>
+              <p className="mt-2 text-[11px] text-[#94A3B8]">
+                Click Approve or say “yes, confirm” / “haan, confirm karo”. Bare “haan” never books.
+              </p>
+              <div className="mt-3 flex gap-2">
+                <button
+                  ref={approveRef}
+                  type="button"
+                  disabled={confirmSummary.busy}
+                  onClick={confirmSummary.onApprove}
+                  className="inline-flex h-9 flex-1 items-center justify-center rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white hover:bg-[#1D4ED8] disabled:opacity-60"
+                >
+                  {confirmSummary.busy ? 'Saving…' : 'Approve & Confirm'}
+                </button>
+                <button
+                  type="button"
+                  onClick={confirmSummary.onEdit}
+                  className="inline-flex h-9 items-center justify-center rounded-full border border-white/20 px-4 text-xs font-semibold text-white hover:bg-white/10"
+                >
+                  Edit
+                </button>
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </div>
 
       {/* 3. Fixed-height scrollable transcript — NEVER pushes orb or input bar */}

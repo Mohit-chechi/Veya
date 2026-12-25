@@ -34,6 +34,9 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
     const [state, setState] = useState('idle');
     const [error, setError] = useState('');
     const [muted, setMuted] = useState(false);
+    const [hasReplay, setHasReplay] = useState(false);
+    const lastAssistantPcm = useRef<ArrayBuffer[]>([]);
+    const lastAssistantBytes = useRef(0);
     const levelListeners = useRef<Set<(level: number) => void>>(new Set());
     const lastLevelAt = useRef(0);
     const emitLevel = useCallback((value: number) => {
@@ -64,10 +67,11 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
     const event = useRef(onEvent);
     const recovery = useRef(recover);
     useEffect(() => { event.current = onEvent; recovery.current = recover; }, [onEvent, recover]);
-    const cleanup = useCallback(() => { const o = owned.current; owned.current = null; if (!o)
+    const clearReplay = useCallback(() => { lastAssistantPcm.current = []; lastAssistantBytes.current = 0; setHasReplay(false); }, []);
+    const cleanup = useCallback(() => { const o = owned.current; owned.current = null; clearReplay(); if (!o)
         return; if (o.timer)
         window.clearTimeout(o.timer); if (o.silentTimer)
-        window.clearTimeout(o.silentTimer); o.capture.destroy(); o.playback.destroy(); o.socket.close(); emitLevel(0); setState('idle'); setMuted(false); }, [emitLevel]);
+        window.clearTimeout(o.silentTimer); o.capture.destroy(); o.playback.destroy(); o.socket.close(); emitLevel(0); setState('idle'); setMuted(false); }, [clearReplay, emitLevel]);
     const stop = useCallback(() => { const o = owned.current; if (o?.socket.readyState === WebSocket.OPEN && o.streamId)
         o.socket.send(JSON.stringify({ type: 'audio.stop', streamId: o.streamId })); cleanup(); recovery.current(); }, [cleanup]);
     const finishSpeech = useCallback((o: NonNullable<typeof owned.current>) => {
@@ -144,6 +148,11 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
                             emitLevel(Math.min(1, Math.pow(peak / 8000, 0.7)));
                         }
                     }
+                    // Bounded ephemeral in-memory replay buffer (4 MiB max), cleared on speech start/interrupt/end/unmount.
+                    if (lastAssistantBytes.current + ev.data.byteLength <= 4 * 1024 * 1024) {
+                        lastAssistantPcm.current.push(ev.data.slice(0));
+                        lastAssistantBytes.current += ev.data.byteLength;
+                    }
                     playback.enqueue(ev.data);
                 }
                 catch (err) {
@@ -178,6 +187,7 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
                 const o = owned.current;
                 o.speech = undefined;
                 playback.clear();
+                clearReplay();
                 o.speech = { id: msg.speechId, reviewToken: msg.reviewToken, ending: Boolean(msg.ending), done: false, receivedAudio: false };
                 setState('thinking');
                 setError('');
@@ -187,10 +197,12 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
                 if (!o.speech || o.speech.id !== msg.speechId) return;
                 if (msg.audible) {
                     o.speech.done = true;
+                    if (lastAssistantPcm.current.length > 0) setHasReplay(true);
                     finishSpeech(o);
                 } else {
                     o.speech = undefined;
                     playback.clear();
+                    clearReplay();
                     if (msg.ending) stop();
                     else if (msg.failed) setError('Gemini audio did not play. Read the reply on screen or retry voice.');
                 }
@@ -198,6 +210,7 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
             else if (msg.type === 'audio.interrupted') {
                 owned.current.speech = undefined;
                 playback.clear();
+                clearReplay();
                 setState(owned.current.muted ? 'muted' : 'listening');
             }
             else if (msg.type === 'clinic.error')
@@ -212,7 +225,10 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
             else {
                 if (msg.type === 'clinic.heard') { setError(''); if (!owned.current.playing) setState('listening'); }
                 if (msg.type === 'clinic.working') setState('thinking');
-                if (msg.type === 'clinic.turn_complete' && !owned.current.playing) setState(owned.current.muted ? 'muted' : 'listening');
+                if (msg.type === 'clinic.turn_complete' && !owned.current.playing) {
+                    if (lastAssistantPcm.current.length > 0) setHasReplay(true);
+                    setState(owned.current.muted ? 'muted' : 'listening');
+                }
                 if (owned.current.silentTimer && ['clinic.heard', 'clinic.assistant'].includes(msg.type)) {
                     window.clearTimeout(owned.current.silentTimer);
                     owned.current.silentTimer = undefined;
@@ -223,7 +239,15 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
         socket.onerror = () => fail('Voice connection failed. Continue by typing; your choices are kept.');
         socket.onclose = () => { if (owned.current?.socket === socket)
             fail('Voice disconnected. Retry voice or continue by typing.'); };
-    }, [cleanup, emitLevel, finishSpeech, stop]);
+    }, [cleanup, clearReplay, emitLevel, finishSpeech, stop]);
+    const repeatLast = useCallback(() => {
+        const o = owned.current;
+        if (!o || !lastAssistantPcm.current.length) return;
+        o.playback.clear();
+        for (const chunk of lastAssistantPcm.current) {
+            o.playback.enqueue(chunk.slice(0));
+        }
+    }, []);
     const mute = useCallback(() => { const o = owned.current; if (!o)
         return; o.muted = !o.muted; if (o.muted) emitLevel(0); setMuted(o.muted); setState(o.muted ? 'muted' : 'listening'); }, [emitLevel]);
     const sendControl = useCallback((type: string, extra: Record<string, unknown> = {}) => { const o = owned.current; if (o?.socket.readyState === WebSocket.OPEN)
@@ -238,5 +262,5 @@ export function useClinicVoice(onEvent: (e: ClinicVoiceEvent) => void, recover: 
         return true;
     }, []);
     useEffect(() => { const onHide = () => cleanup(); window.addEventListener('pagehide', onHide); return () => { window.removeEventListener('pagehide', onHide); cleanup(); }; }, [cleanup]);
-    return useMemo(() => ({ state, error, muted, subscribeLevel, start, stop, mute, sendText, sync, reviewSpoken, disarm }), [state, error, muted, subscribeLevel, start, stop, mute, sendText, sync, reviewSpoken, disarm]);
+    return useMemo(() => ({ state, error, muted, hasReplay, repeatLast, subscribeLevel, start, stop, mute, sendText, sync, reviewSpoken, disarm }), [state, error, muted, hasReplay, repeatLast, subscribeLevel, start, stop, mute, sendText, sync, reviewSpoken, disarm]);
 }
