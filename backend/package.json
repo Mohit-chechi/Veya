@@ -28,7 +28,8 @@
     "test:clinic:mongo": "tsx src/scripts/clinic/test-clinic.ts --mongo",
     "test:clinic:fixture": "tsx src/scripts/clinic/browser-fixture.ts",
     "ai:clinic": "tsx src/scripts/clinic/check-live-clinic.ts",
-    "ai:clinic:conversation": "tsx src/scripts/clinic/check-conversation-live.ts"
+    "ai:clinic:conversation": "tsx src/scripts/clinic/check-conversation-live.ts",
+    "eval:hinglish:live": "tsx src/scripts/clinic/eval-hinglish-live.ts"
   },
   "dependencies": {
     "@google/genai": "^2.32.0",

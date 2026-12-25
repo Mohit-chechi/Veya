@@ -199,6 +199,42 @@ async function main() {
         'Idle disconnect must inform the patient their draft is kept'
     );
     console.log('✓ Idle-silence timeout closes session cleanly and logs metadata-only usage without storing transcripts');
+
+    // Typed emergency message inside an active voice session immediately triggers 112 pause
+    const emDraft = await service.createDraft(actor);
+    const emBridge = new ClinicVoiceBridge(service, auth, async () => ({
+        sendAudio: () => {},
+        sendTextTurn: () => {},
+        sendToolResponse: () => {},
+        close: async () => {},
+        isClosed: () => false,
+        model: 'simulated',
+        persona: { id: 'clinic', displayName: 'Veya', systemInstruction: '', diagnosticGreeting: '', referenceAudioFile: '' },
+    }) as LiveSessionHandle);
+    const emWs = new Socket();
+    await emBridge.connect(emWs as unknown as WebSocket, { headers: { cookie: 'cura_session=fictional-session' } } as never);
+    await emBridge.message(
+        emWs as unknown as WebSocket,
+        Buffer.from(
+            JSON.stringify({
+                type: 'audio.start',
+                conversational: true,
+                consent: true,
+                draftId: emDraft.id,
+                format: { sampleRate: 16000, channels: 1, bitDepth: 16, encoding: 'pcm_s16le', samplesPerChunk: 320 },
+            })
+        ),
+        false
+    );
+    await emBridge.message(
+        emWs as unknown as WebSocket,
+        Buffer.from(JSON.stringify({ type: 'clinic.text', text: 'Mujhe chest pain ho raha hai' })),
+        false
+    );
+    assert.equal((await service.draft(actor, emDraft.id)).immediateHelpPaused, true, 'Typed emergency in voice session must pause draft');
+    assert.ok(emWs.messages.some(m => (m as { type?: string }).type === 'clinic.immediate_help'), 'Must emit clinic.immediate_help event');
+    await emBridge.close(emWs as unknown as WebSocket);
+    console.log('✓ Typed emergency inside live voice session immediately pauses booking and emits 112 alert');
     console.log('Clinic voice verification passed (provider simulated).');
 }
 

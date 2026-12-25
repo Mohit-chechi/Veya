@@ -465,6 +465,21 @@ export class ClinicVoiceBridge {
             if (msg.type === 'clinic.text' && c.session) {
                 this.touchIdle(ws, c);
                 const text = z.string().trim().min(1).max(1000).parse(msg.text);
+                if (!c.emergencyDetected && immediateHelpWords.test(text)) {
+                    c.emergencyDetected = true;
+                    c.conversation?.invalidate();
+                    clearTimeout(c.naturalSpeech?.timer);
+                    c.naturalSpeech = undefined;
+                    this.send(ws, { type: 'audio.interrupted', streamId: c.streamId });
+                    const paused = await this.service.pauseForImmediateHelp(c.actor, c.draftId);
+                    c.revision = paused.version;
+                    this.send(ws, { type: 'clinic.draft', draft: paused });
+                    this.send(ws, {
+                        type: 'clinic.immediate_help',
+                        message: (await this.service.config()).immediateHelp,
+                    });
+                    return;
+                }
                 c.toolHeard = text;
                 c.lastHeard = text;
                 c.inputRevision = c.revision;
