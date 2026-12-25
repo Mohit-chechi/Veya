@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   ArrowRight,
+  ArrowUpRight,
   ChevronLeft,
   ChevronRight,
   Plus,
@@ -15,6 +16,7 @@ import {
   Inbox,
   Users,
   Check,
+  ShieldCheck,
   SlidersHorizontal,
 } from 'lucide-react';
 import {
@@ -38,6 +40,7 @@ export function StaffToday() {
   const [requests, setRequests] = useState<ClinicRequest[]>([]);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [statusTab, setStatusTab] = useState<'all' | 'confirmed' | 'arrived' | 'in_consultation' | 'completed'>('all');
 
   const loadToday = useCallback(async () => {
     if (!actor?.role) return;
@@ -80,113 +83,228 @@ export function StaffToday() {
     }
   }
 
+  const canSeeCalendar = ['reception', 'clinical', 'manager'].includes(actor?.role || '');
+  const isNonClinical = ['reception', 'manager'].includes(actor?.role || '');
+  const countByStatus = (s: string) => appointments.filter(a => a.status === s).length;
+  const openRequests = requests.filter(r => !['resolved', 'completed'].includes(r.status));
+  const unassignedCount = openRequests.filter(r => !r.ownerId).length;
+  const waitingClinicCount = requests.filter(r => r.status === 'waiting_clinic').length;
+  const filteredToday = statusTab === 'all' ? appointments : appointments.filter(a => a.status === statusTab);
+
+  const pipeline = [
+    { key: 'confirmed', label: 'Confirmed', count: countByStatus('confirmed') },
+    { key: 'arrived', label: 'Arrived / Waiting', count: countByStatus('arrived') },
+    { key: 'in_consultation', label: 'In consultation', count: countByStatus('in_consultation') },
+    { key: 'completed', label: 'Completed', count: countByStatus('completed') },
+  ];
+
   return (
-    <>
-      <div className="staff-page-heading">
+    <div className="space-y-5">
+      {/* Reference C Operational Header */}
+      <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <span className="eyebrow">{formatDate(localDate())}</span>
-          <h1>Today at {clinic?.name || 'the clinic'}.</h1>
-          <p>Live schedule and role-scoped requests that need your attention.</p>
+          <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B]">
+            {formatDate(localDate())}
+          </p>
+          <h1 className="mt-0.5 font-display text-2xl font-bold tracking-[-0.02em] text-[#0F172A]">
+            Today at {clinic?.name || 'the clinic'}
+          </h1>
         </div>
-        {actor?.role === 'reception' && (
-          <Link className="btn primary" href="/staff/appointments/new">
-            <Plus size={17} /> New booking
-          </Link>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          {isNonClinical && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-medium text-[#475569]">
+              <ShieldCheck size={13} className="text-[#2563EB]" />
+              Clinical intake hidden from {actor?.role}
+            </span>
+          )}
+          {actor?.role === 'reception' && (
+            <Link
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+              href="/staff/appointments/new"
+            >
+              <Plus size={15} /> New booking
+            </Link>
+          )}
+        </div>
       </div>
 
       {error && <ErrorBox message={error} retry={() => void loadToday()} />}
 
-      <div className="today-links">
-        {['reception', 'clinical', 'manager'].includes(actor?.role || '') && (
-          <Link href={`/staff/appointments?date=${localDate()}`}>
-            <CalendarDays size={22} />
-            <div>
-              <strong>{appointments.length} visits today</strong>
-              <span>Open today’s shared calendar</span>
+      {/* 4 Reference C KPI Cards (neutral white, restrained Royal Blue + semantic status pills) */}
+      <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
+        {canSeeCalendar && (
+          <Link
+            href={`/staff/appointments?date=${localDate()}`}
+            className="group rounded-2xl border border-[#E2E8F0] bg-white p-4 transition hover:border-[#BFDBFE]"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+              <span className="inline-flex items-center gap-1.5">
+                <CalendarDays size={14} className="text-[#2563EB]" /> Visits today
+              </span>
+              <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#2563EB]" />
             </div>
-            <ArrowRight size={18} />
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#0F172A]">{appointments.length}</p>
+            <span className="mt-1.5 inline-flex rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+              Live IST schedule
+            </span>
           </Link>
         )}
-        <Link href="/staff/requests?owner=unassigned&open=true">
-          <Inbox size={22} />
-          <div>
-            <strong>
-              {requests.filter(r => !r.ownerId && !['resolved', 'completed'].includes(r.status)).length} need an owner
-            </strong>
-            <span>Requests your role can act on</span>
+
+        {canSeeCalendar && (
+          <button
+            type="button"
+            onClick={() => setStatusTab('arrived')}
+            className="group rounded-2xl border border-[#E2E8F0] bg-white p-4 text-left transition hover:border-[#BFDBFE]"
+          >
+            <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+              <span className="inline-flex items-center gap-1.5">
+                <Users size={14} className="text-[#059669]" /> Waiting (arrived)
+              </span>
+              <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#2563EB]" />
+            </div>
+            <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#0F172A]">{countByStatus('arrived')}</p>
+            <span className="mt-1.5 inline-flex rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
+              Checked in
+            </span>
+          </button>
+        )}
+
+        <Link
+          href="/staff/requests?owner=unassigned&open=true"
+          className="group rounded-2xl border border-[#E2E8F0] bg-white p-4 transition hover:border-[#BFDBFE]"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+            <span className="inline-flex items-center gap-1.5">
+              <Inbox size={14} className="text-[#2563EB]" /> Unassigned requests
+            </span>
+            <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#2563EB]" />
           </div>
-          <ArrowRight size={18} />
+          <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#0F172A]">{unassignedCount}</p>
+          <span className="mt-1.5 inline-flex rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
+            Role-scoped queue
+          </span>
         </Link>
-        <Link href="/staff/requests?status=waiting_clinic">
-          <Clock3 size={22} />
-          <div>
-            <strong>{requests.filter(r => r.status === 'waiting_clinic').length} waiting for clinic</strong>
-            <span>Keep next steps visible</span>
+
+        <Link
+          href="/staff/requests?status=waiting_clinic"
+          className="group rounded-2xl border border-[#E2E8F0] bg-white p-4 transition hover:border-[#BFDBFE]"
+        >
+          <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
+            <span className="inline-flex items-center gap-1.5">
+              <Clock3 size={14} className="text-[#B45309]" /> Waiting for clinic
+            </span>
+            <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#2563EB]" />
           </div>
-          <ArrowRight size={18} />
+          <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#0F172A]">{waitingClinicCount}</p>
+          <span className="mt-1.5 inline-flex rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
+            Needs response
+          </span>
         </Link>
       </div>
 
-      <div className="today-grid">
-        <section className="staff-card">
-          <div className="staff-card-header">
-            <h2>Today’s appointments</h2>
-            <Link className="text-link" href="/staff/appointments">
-              Calendar <ArrowRight size={15} />
-            </Link>
-          </div>
-          {appointments.length ? (
-            <AppointmentTable
-              rows={appointments}
-              onOpen={() => {}}
-              links
-              onArrive={actor?.role === 'reception' ? markArrived : undefined}
-              busyId={busyId}
-            />
-          ) : (
-            <Empty title="A little room in the day">
-              <p>No visits scheduled for today in your permitted calendar.</p>
-            </Empty>
-          )}
-        </section>
-
-        <section className="staff-card">
-          <div className="staff-card-header">
-            <h2>Next actions</h2>
-            <span className="subtle">Role-scoped queue</span>
-          </div>
-          {requests
-            .filter(r => !['resolved', 'completed'].includes(r.status))
-            .slice(0, 6)
-            .map(r => (
-              <Link className="queue-item" key={r.id} href={`/staff/requests/${r.id}`}>
-                <span className="queue-icon">
-                  <Inbox size={17} />
+      {/* Reference C Horizontal Lifecycle Pipeline Tracker */}
+      {canSeeCalendar && (
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white px-5 py-4">
+          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+            {pipeline.map((step, i) => (
+              <div key={step.key} className="relative flex items-center gap-3">
+                <span
+                  className={
+                    step.count > 0
+                      ? 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-xs font-bold tabular-nums text-white'
+                      : 'inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-full border border-[#CBD5E1] bg-[#F8FAFC] text-xs font-semibold tabular-nums text-[#64748B]'
+                  }
+                >
+                  {step.count}
                 </span>
-                <div>
-                  <strong>{label(r.category)}</strong>
-                  <p>{r.nextAction}</p>
-                  <span>
-                    {r.reference} · {label(r.status)}
-                  </span>
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-semibold text-[#0F172A]">{step.label}</p>
+                  <p className="text-[11px] text-[#64748B]">Step {i + 1} of 4</p>
                 </div>
-                <ArrowRight size={15} />
-              </Link>
+              </div>
             ))}
-          {!requests.length && (
+          </div>
+        </div>
+      )}
+
+      {/* Main Queue + Next Actions Grid */}
+      <div className="grid gap-5 xl:grid-cols-[1.4fr_0.6fr]">
+        {canSeeCalendar && (
+          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1" role="tablist" aria-label="Filter today's visits">
+                {(['all', 'confirmed', 'arrived', 'in_consultation', 'completed'] as const).map(tab => (
+                  <button
+                    key={tab}
+                    type="button"
+                    role="tab"
+                    aria-selected={statusTab === tab}
+                    onClick={() => setStatusTab(tab)}
+                    className={
+                      statusTab === tab
+                        ? 'rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white'
+                        : 'rounded-full px-3 py-1 text-xs font-medium text-[#475569] hover:text-[#0F172A]'
+                    }
+                  >
+                    {tab === 'all' ? `All (${appointments.length})` : label(tab)}
+                  </button>
+                ))}
+              </div>
+              <Link className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline" href="/staff/appointments">
+                Full calendar <ArrowRight size={14} />
+              </Link>
+            </div>
+            {filteredToday.length ? (
+              <AppointmentTable
+                rows={filteredToday}
+                onOpen={() => {}}
+                links
+                onArrive={actor?.role === 'reception' ? markArrived : undefined}
+                busyId={busyId}
+              />
+            ) : (
+              <Empty title="No visits in this queue">
+                <p>Visits matching the selected status will appear here.</p>
+              </Empty>
+            )}
+          </section>
+        )}
+
+        <section className={`rounded-2xl border border-[#E2E8F0] bg-white p-5 ${!canSeeCalendar ? 'xl:col-span-2' : ''}`}>
+          <div className="mb-3 flex items-center justify-between">
+            <h2 className="text-sm font-bold text-[#0F172A]">Next actions</h2>
+            <span className="text-[11px] font-medium text-[#64748B]">Role-scoped queue</span>
+          </div>
+          {openRequests.slice(0, 6).map(r => (
+            <Link className="queue-item" key={r.id} href={`/staff/requests/${r.id}`}>
+              <span className="queue-icon">
+                <Inbox size={16} />
+              </span>
+              <div>
+                <strong>{label(r.category)}</strong>
+                <p>{r.nextAction}</p>
+                <span>
+                  {r.reference} · {label(r.status)}
+                </span>
+              </div>
+              <ArrowRight size={15} />
+            </Link>
+          ))}
+          {!openRequests.length && (
             <Empty title="Nothing waiting here">
-              <p>New requests will appear when a patient submits them.</p>
+              <p>New requests assigned to your role will appear here.</p>
             </Empty>
           )}
         </section>
       </div>
 
-      <div className="staff-notice">
-        <Check size={17} aria-hidden="true" />
-        Web, voice-assisted, reception, and walk-in visits share this calendar. Drafts never count as confirmed bookings.
+      <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#475569]">
+        <Check size={15} className="shrink-0 text-[#2563EB]" aria-hidden="true" />
+        <span>
+          Web, voice-assisted, reception, and walk-in visits share this calendar. Unconfirmed drafts never count as bookings.
+        </span>
       </div>
-    </>
+    </div>
   );
 }
 

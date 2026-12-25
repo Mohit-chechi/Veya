@@ -31,7 +31,6 @@
   --font-display: var(--font-app-display), var(--font-app-sans), ui-sans-serif, sans-serif;
   --font-mono: var(--font-app-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  /* Radix Accordion animations */
   --animate-accordion-down: accordion-down 0.22s ease-out;
   --animate-accordion-up: accordion-up 0.22s ease-out;
 
@@ -46,49 +45,87 @@
 }
 
 :root {
-  /* ElevenLabs-inspired Porcelain Gallery & Obsidian System */
+  /* Veya Three-Surface Luminous System — Shared Brand Core (Royal Blue #2563EB) */
   --radius: 0.75rem;
-  --background: #FDFCFC;
-  --foreground: #0B0B0C;
+  --background: #F8FAFC;
+  --foreground: #0F172A;
   --card: #FFFFFF;
-  --card-foreground: #0B0B0C;
+  --card-foreground: #0F172A;
   --popover: #FFFFFF;
-  --popover-foreground: #0B0B0C;
-  --primary: #0B0B0C;
-  --primary-hover: #27272A;
+  --popover-foreground: #0F172A;
+  --primary: #2563EB;
+  --primary-hover: #1D4ED8;
   --primary-foreground: #FFFFFF;
-  --sky: #8A7F72;
-  --secondary: #F4F3F0;
-  --secondary-foreground: #0B0B0C;
-  --muted: #F4F3F0;
-  --muted-foreground: #5C5B57;
-  --ink-subtle: #787771;
-  --accent: #F4F3F0;
-  --accent-foreground: #0B0B0C;
-  --accent-border: #DDDCD6;
+  --primary-soft: #EFF6FF;
+  --sky: #0EA5E9;
+  --secondary: #EFF6FF;
+  --secondary-foreground: #0F172A;
+  --muted: #F1F5F9;
+  --muted-foreground: #475569;
+  --ink-subtle: #64748B;
+  --accent: #EFF6FF;
+  --accent-foreground: #1D4ED8;
+  --accent-border: #BFDBFE;
   --destructive: #B91C1C;
   --destructive-foreground: #FFFFFF;
-  --border: #E8E7E2;
-  --input: #D5D3CC;
-  --ring: #0B0B0C;
+  --border: #E2E8F0;
+  --input: #CBD5E1;
+  --ring: #2563EB;
 
-  /* Legacy aliases consumed by cura stylesheets — mapped strictly to Gallery Monochrome */
-  --navy: #0B0B0C;
-  --teal: #0B0B0C;
-  --soft-teal: #F4F3F0;
-  --sand: #F4F3F0;
+  /* Public Reference A accents (blue, lavender & coral — used on public hero/feature panels) */
+  --veya-coral: #E5A0AE;
+  --veya-lavender: #A8A9F2;
+  --veya-hero-gradient: linear-gradient(125deg, #2F76E8 0%, #6FA3F7 38%, #E5A0AE 68%, #A8A9F2 100%);
+  --veya-ice-panel: #EEF4FF;
+  --veya-footer-navy: #0B1220;
 
-  /* Warm Espresso-Obsidian Sanctuary (Hume / LiveKit dark voice stage + Staff sidebar) */
-  --forest: #0D0C0B;
-  --forest-elevated: #171614;
-  --forest-border: #282623;
-  --forest-ink: #F5F4F0;
-  --forest-muted: #A3A09A;
-  --forest-mint: #F2E6D7;
+  /* Semantic Status Tokens (strictly for status, never decoration) */
+  --status-confirmed-bg: #ECFDF5;
+  --status-confirmed-fg: #059669;
+  --status-waiting-bg: #FFFBEB;
+  --status-waiting-fg: #B45309;
+  --status-urgent-bg: #FEF2F2;
+  --status-urgent-fg: #B91C1C;
+  --status-neutral-bg: #F1F5F9;
+  --status-neutral-fg: #475569;
 
-  --shadow-xs: 0 1px 2px rgba(11, 11, 12, 0.04);
-  --shadow-sm: 0 8px 24px rgba(11, 11, 12, 0.06);
-  --shadow-lg: 0 24px 60px rgba(11, 11, 12, 0.12);
+  /* Legacy aliases consumed by cura stylesheets — mapped cleanly to Veya Royal Blue */
+  --navy: #0F172A;
+  --teal: #2563EB;
+  --soft-teal: #EFF6FF;
+  --sand: #F1F5F9;
+
+  /* Dark Voice / Footer accents */
+  --forest: #0B1220;
+  --forest-elevated: #111B2E;
+  --forest-border: #1E293B;
+  --forest-ink: #F8FAFC;
+  --forest-muted: #94A3B8;
+  --forest-mint: #BAE6FD;
+
+  --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --shadow-sm: 0 10px 30px rgba(15, 23, 42, 0.05);
+  --shadow-lg: 0 24px 60px rgba(15, 23, 42, 0.12);
+}
+
+/* Distinct Surface Identity #1: Public (blue, lavender & coral storytelling) */
+[data-surface="public"] {
+  --background: #F8FAFC;
+  --surface-panel: #EEF4FF;
+}
+
+/* Distinct Surface Identity #2: Patient Portal (mint, ice blue & white, Royal Blue accents) */
+[data-surface="patient"] {
+  --background: #F4F8FF;
+  --surface-panel: linear-gradient(135deg, #EFF6FF 0%, #EBFBF4 55%, #F2FAF7 100%);
+  --veya-patient-mint: #EBFBF4;
+  --veya-patient-ice: #EFF6FF;
+}
+
+/* Distinct Surface Identity #3: Staff & Clinical (neutral operational surfaces, restrained Royal Blue) */
+[data-surface="staff"] {
+  --background: #F4F6F8;
+  --surface-panel: #FFFFFF;
 }
 
 @layer base {
@@ -122,6 +159,14 @@
   font-variant-numeric: tabular-nums;
 }
 
+.veya-hero-gradient {
+  background: var(--veya-hero-gradient);
+}
+
+.veya-ice-panel {
+  background: var(--veya-ice-panel);
+}
+
 @media print {
   header, footer, .mobile-booking-action, .no-print, .staff-sidebar, .staff-topbar, .floating-voice-pill {
     display: none !important;
@@ -131,7 +176,7 @@
     color: #000000 !important;
   }
   .surface-card, .confirmation-card {
-    border: 1px solid #D5D3CC !important;
+    border: 1px solid #CBD5E1 !important;
     box-shadow: none !important;
   }
 }

@@ -1,712 +1,618 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
+import { useRouter } from 'next/navigation';
 import {
   ArrowRight,
   ArrowUpRight,
   AudioLines,
   CalendarDays,
+  CheckCircle2,
   Clock3,
+  HeartPulse,
   MapPin,
   MessageSquare,
   Phone,
-  Play,
   ShieldCheck,
+  Stethoscope,
+  UserRound,
 } from 'lucide-react';
-import { AnimatePresence, motion } from 'motion/react';
 import { useClinic } from './provider';
 import { getDoctorPhoto } from './doctor-media';
-import { VoiceOrb, type VoiceOrbVariant } from '@/components/ui/voice-orb';
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-import { cn } from '@/lib/utils';
 
-type HeroTab = 'voice' | 'stories' | 'space';
+const SERVICE_IMAGES: Record<string, string> = {
+  'family medicine': '/images/service-family.jpg',
+  orthopaedics: '/images/service-ortho.jpg',
+  'internal medicine': '/images/service-medicine.jpg',
+};
 
-const ORBS: Array<{
-  id: string;
-  label: string;
-  subtitle: string;
-  sample: string;
-  variant: VoiceOrbVariant;
-  href: string;
-}> = [
-  {
-    id: 'intake',
-    label: 'Quick Intake',
-    subtitle: 'Find the right specialty in seconds',
-    sample: '“Mujhe knee pain hai — kaunse doctor sahi rahenge?”',
-    variant: 'pearl',
-    href: '/assistant',
-  },
-  {
-    id: 'care',
-    label: 'Care Guidance',
-    subtitle: 'Compare timings, fees, and languages',
-    sample: '“Dr. Meera speaks Hindi and English.₹700 first visit.”',
-    variant: 'iris',
-    href: '/doctors',
-  },
-  {
-    id: 'veya',
-    label: 'Talk to Veya',
-    subtitle: 'Warm, unhurried live voice booking in Hindi, Hinglish & English',
-    sample: '“Wednesday noon works — I’ve held 12:00 pm. Ready to review?”',
-    variant: 'amber',
-    href: '/assistant',
-  },
-  {
-    id: 'support',
-    label: 'Post-Visit Support',
-    subtitle: 'Billing help, report copies & callbacks',
-    sample: '“I’ve routed your invoice query to the clinic manager.”',
-    variant: 'espresso',
-    href: '/help',
-  },
-  {
-    id: 'reschedule',
-    label: 'Easy Rebooking',
-    subtitle: 'Same live calendar, zero phone queues',
-    sample: '“Moved to Friday at 5:30 pm. Original slot kept until saved.”',
-    variant: 'sage',
-    href: '/my/appointments',
-  },
-];
-
-const STORY_PANELS = [
-  {
-    id: 'voice-booking',
-    eyebrow: 'Voice booking',
-    title: 'Speak naturally. Leave with a confirmed time.',
-    caption: 'Book in Hindi, Hinglish, or English directly against the live clinic calendar.',
-    image: '/images/hero-voice.jpg',
-    href: '/assistant',
-    cta: 'Start talking',
-  },
-  {
-    id: 'meera',
-    eyebrow: 'Family medicine',
-    title: 'Dr. Meera Shah',
-    caption: 'Thoughtful primary care and unhurried first consultations.',
-    image: '/images/doctor-meera.jpg',
-    href: '/doctors',
-    cta: 'View profile',
-  },
-  {
-    id: 'arjun',
-    eyebrow: 'Orthopaedics',
-    title: 'Dr. Arjun Rao',
-    caption: 'Joint, spine, and movement consultations with clear next steps.',
-    image: '/images/doctor-arjun.jpg',
-    href: '/doctors',
-    cta: 'View profile',
-  },
-  {
-    id: 'naina',
-    eyebrow: 'Internal medicine',
-    title: 'Dr. Naina Kapoor',
-    caption: 'Long-term condition reviews and considered follow-up visits.',
-    image: '/images/doctor-naina.jpg',
-    href: '/doctors',
-    cta: 'View profile',
-  },
-  {
-    id: 'space',
-    eyebrow: 'Indiranagar clinic',
-    title: 'A quieter kind of waiting room.',
-    caption: '24, Garden Road — designed around daylight, privacy, and on-time care.',
-    image: '/images/clinic-space.jpg',
-    href: '/clinic',
-    cta: 'Plan your visit',
-  },
-];
-
-const CAPABILITIES = [
-  {
-    title: 'Voice booking studio',
-    description: 'Hold live slots in Hindi, Hinglish, or English with explicit review before anything is saved.',
-    icon: AudioLines,
-    href: '/assistant',
-  },
-  {
-    title: 'Live IST calendar',
-    description: 'See exact opening slots across every doctor. Voice and manual bookings share one ledger.',
-    icon: CalendarDays,
-    href: '/book',
-  },
-  {
-    title: 'Post-visit support',
-    description: 'Route billing questions, report copies, or private clinical callbacks with a trackable reference.',
-    icon: MessageSquare,
-    href: '/help',
-  },
-  {
-    title: 'Private by default',
-    description: 'Zero raw audio saved in browser or database. Role-protected records for every clinic team.',
-    icon: ShieldCheck,
-    href: '/privacy',
-  },
-];
+const SERVICE_SUMMARIES: Record<string, string> = {
+  'family medicine': 'First-visit consultations, everyday health questions, and ongoing family primary care.',
+  orthopaedics: 'Bone, joint, knee, shoulder, and movement consultations with clear next steps.',
+  'internal medicine': 'Adult consultations, ongoing condition reviews, and structured follow-up visits.',
+};
 
 export function VeyaHome() {
   const { clinic, error, refresh } = useClinic();
-  const [heroTab, setHeroTab] = useState<HeroTab>('voice');
-  const [activeOrb, setActiveOrb] = useState(2); // Center amber Veya orb
-  const [activePanel, setActivePanel] = useState(0);
-  const [showFloatingPill, setShowFloatingPill] = useState(false);
+  const router = useRouter();
+  const [selectedDoctor, setSelectedDoctor] = useState('');
+  const [selectedDate, setSelectedDate] = useState('');
 
-  useEffect(() => {
-    const onScroll = () => setShowFloatingPill(window.scrollY > 520);
-    onScroll();
-    window.addEventListener('scroll', onScroll, { passive: true });
-    return () => window.removeEventListener('scroll', onScroll);
-  }, []);
+  const doctors = clinic?.doctors.filter(d => d.active) ?? [];
+  const specialties = [...new Set(doctors.map(d => d.specialty))];
 
-  const selectedOrb = ORBS[activeOrb];
+  function handleQuickBook(e: React.FormEvent) {
+    e.preventDefault();
+    const params = new URLSearchParams();
+    if (selectedDoctor) params.set('doctor', selectedDoctor);
+    if (selectedDate) params.set('date', selectedDate);
+    const qs = params.toString();
+    router.push(qs ? `/book?${qs}` : '/book');
+  }
 
   return (
-    <div className="bg-[#FDFCFC] text-[#0B0B0C]">
-      {/* Subtle full-height vertical gallery rails (ElevenLabs signature chrome) */}
-      <div className="mx-auto w-full max-w-[1360px] border-x border-[#E8E7E2]">
-        {/* ---------- HERO HEADER (ElevenLabs asymmetric 2-column intro, fits 1280×680) ---------- */}
-        <section className="px-5 pt-7 pb-5 sm:px-10 lg:px-12 lg:pt-9 lg:pb-6">
-          <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.05fr_0.95fr] lg:gap-12">
-            <div>
-              <h1 className="font-display text-balance text-[2.2rem] font-normal leading-[1.08] tracking-[-0.03em] text-[#0B0B0C] sm:text-[2.65rem]">
-                Bringing calm care
+    <div className="bg-[#F8FAFC] text-[#0F172A]">
+      {/* 1. HERO — Reference A Blue / Lavender / Coral Gradient Card */}
+      <section className="mx-auto w-full max-w-[1280px] px-4 pt-5 sm:px-6 lg:px-8 lg:pt-7">
+        <div className="veya-hero-gradient relative overflow-hidden rounded-[28px] px-6 pt-10 pb-8 text-white shadow-[0_24px_60px_rgba(37,99,235,0.16)] sm:px-10 lg:px-14 lg:pt-14 lg:pb-12">
+          <div className="grid grid-cols-1 items-center gap-10 lg:grid-cols-[1.08fr_0.92fr]">
+            <div className="relative z-10">
+              <p className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/15 px-3.5 py-1 text-xs font-semibold tracking-wide text-white backdrop-blur-sm">
+                {clinic?.name || 'Veya Clinic'}
+                {clinic?.demo && <span className="opacity-85">· Demo Preview</span>}
+              </p>
+
+              <h1 className="mt-5 font-display text-balance text-[2.35rem] font-bold leading-[1.06] tracking-[-0.03em] text-white sm:text-[3.1rem] lg:text-[3.45rem]">
+                Thoughtful Care,
                 <br />
-                to voice booking
+                Booked in Minutes
               </h1>
-              <div className="mt-5 flex flex-wrap items-center gap-3">
-                <Link
-                  href="/assistant"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-full bg-[#0B0B0C] px-5 text-sm font-medium text-white transition hover:bg-[#27272A]"
-                >
-                  Talk to Veya
-                </Link>
+
+              <p className="mt-5 max-w-xl text-base leading-relaxed text-white/90 sm:text-[1.05rem]">
+                {clinic?.tagline || 'Good care starts with being heard.'} Discover doctors, explore health topics by body area, and book by form or live voice in Hindi, Hinglish, or English.
+              </p>
+
+              <div className="mt-7 flex flex-wrap items-center gap-3">
                 <Link
                   href="/book"
-                  className="inline-flex h-10 items-center justify-center gap-2 rounded-full border border-[#DCDAD4] bg-white px-5 text-sm font-medium text-[#0B0B0C] transition hover:border-[#0B0B0C]/40 hover:bg-[#F4F3F0]"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full bg-[#2563EB] px-6 text-sm font-semibold text-white shadow-md transition hover:bg-[#1D4ED8]"
                 >
-                  Book manually
+                  Book Appointment
+                  <ArrowRight size={16} />
                 </Link>
+                <Link
+                  href="/assistant"
+                  className="inline-flex h-11 items-center justify-center gap-2 rounded-full border border-white/35 bg-white/15 px-6 text-sm font-semibold text-white backdrop-blur-sm transition hover:bg-white/25"
+                >
+                  <AudioLines size={16} />
+                  Talk to Veya
+                </Link>
+              </div>
+
+              {/* Honest verified clinic facts only (no fake 96% or ICU metrics) */}
+              <div className="mt-8 grid max-w-lg grid-cols-1 gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl border border-white/20 bg-white/15 px-4 py-3 backdrop-blur-md">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-white/80">
+                    Languages Supported
+                  </p>
+                  <p className="mt-1 text-sm font-semibold text-white">
+                    {clinic?.languages?.join(' · ') || 'English · Hindi · Hinglish'}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-white/20 bg-white/15 px-4 py-3 backdrop-blur-md">
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.06em] text-white/80">
+                    Active Care Team
+                  </p>
+                  <p className="mt-1 text-sm font-semibold tabular-nums text-white">
+                    {doctors.length > 0 ? `${doctors.length} physicians · ${specialties.length} specialties` : 'Configured by clinic'}
+                  </p>
+                </div>
               </div>
             </div>
 
-            <div className="max-w-lg lg:pt-2">
-              <p className="text-[15px] leading-[1.68] text-[#5C5B57] sm:text-base">
-                Speak naturally in Hindi, Hinglish, or English to choose the right physician, hold a live IST appointment on the shared clinic calendar, and track post-visit support — without phone queues or guesswork.
-              </p>
-              {clinic && (
-                <p className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#787771]">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Clock3 size={13} aria-hidden="true" />
-                    {clinic.hoursLabel}
+            {/* Real Unsplash clinician portrait (no AI-generated images) */}
+            <div className="relative mx-auto w-full max-w-[440px]">
+              <div className="relative overflow-hidden rounded-[24px] border border-white/30 bg-white/95 shadow-2xl">
+                <img
+                  src="/images/doctor-naina.jpg"
+                  alt="Smiling clinician standing in a bright studio (representative demo photo)"
+                  className="aspect-[4/4.6] w-full object-cover object-top"
+                />
+              </div>
+              <div className="absolute -bottom-3 left-4 right-4 flex items-center justify-between gap-2 rounded-2xl border border-white/60 bg-white/95 px-4 py-2.5 text-[#0F172A] shadow-lg backdrop-blur">
+                <div className="flex items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[#EFF6FF] text-[#2563EB]">
+                    <CalendarDays size={16} />
                   </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <MapPin size={13} aria-hidden="true" />
-                    Indiranagar, Bengaluru
-                  </span>
-                </p>
-              )}
+                  <div className="text-xs">
+                    <strong className="block font-semibold">Live IST Calendar</strong>
+                    <span className="text-[#64748B]">Shared by web, voice &amp; desk</span>
+                  </div>
+                </div>
+                <Link href="/doctors" className="text-xs font-semibold text-[#2563EB] hover:underline">
+                  Doctors →
+                </Link>
+              </div>
             </div>
           </div>
-        </section>
+        </div>
+      </section>
 
-        {/* ---------- HERO INTERACTIVE STAGE (ElevenLabs 3-Tab Switcher + Tactile Orbs) ---------- */}
-        <section className="px-3 pb-10 sm:px-6 lg:px-10 lg:pb-14">
-          <div className="overflow-hidden rounded-2xl border border-[#E8E7E2] bg-[#F4F3F0]">
-            {/* Tab Bar */}
-            <div
-              role="tablist"
-              aria-label="Explore Veya"
-              className="grid grid-cols-3 border-b border-[#E8E7E2] bg-[#FAF9F7]"
+      {error && (
+        <div className="mx-auto mt-6 max-w-[1280px] px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-5 py-3 text-sm text-amber-900" role="alert">
+            <span>{error}</span>
+            <button
+              type="button"
+              onClick={() => void refresh()}
+              className="rounded-full border border-amber-300 bg-white px-3 py-1 text-xs font-semibold hover:bg-amber-100"
             >
-              {(
-                [
-                  { id: 'voice', label: 'Voice Booking', dot: 'amber' as VoiceOrbVariant },
-                  { id: 'stories', label: 'Care Stories', dot: 'iris' as VoiceOrbVariant },
-                  { id: 'space', label: 'The Clinic', dot: 'sage' as VoiceOrbVariant },
-                ] as const
-              ).map(tab => {
-                const active = heroTab === tab.id;
+              Retry
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Subtle Editorial Watermark Strip */}
+      <div aria-hidden="true" className="mx-auto max-w-[1280px] overflow-hidden px-4 py-7 text-center select-none">
+        <p className="font-display text-3xl font-extrabold uppercase tracking-[0.22em] text-[#E2E8F0] sm:text-5xl">
+          VEYA CLINIC <span className="text-[#BFDBFE]">✦</span> BENGALURU
+        </p>
+      </div>
+
+      {/* 3. About / Split Clinic Photo Section */}
+      <section className="mx-auto w-full max-w-[1280px] px-4 py-10 sm:px-6 lg:px-8">
+        <div className="grid items-center gap-10 lg:grid-cols-[0.95fr_1.05fr]">
+          <div className="relative overflow-hidden rounded-[24px] border border-[#E2E8F0] bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
+            <img
+              src="/images/clinic-hospital.jpg"
+              alt="Modern bright outpatient hospital exterior (representative photo)"
+              className="aspect-[16/11] w-full object-cover"
+            />
+          </div>
+
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#2563EB]">
+              Patient-first outpatient care
+            </p>
+            <h2 className="mt-2 font-display text-3xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-[2.25rem]">
+              Simple Booking, Clear Steps, Private Records
+            </h2>
+            <p className="mt-4 max-w-xl text-base leading-relaxed text-[#475569]">
+              Every booking — whether completed manually, through live voice with Veya, or at the reception desk — writes to the exact same clinic schedule.
+            </p>
+
+            <ul className="mt-6 space-y-3 text-sm font-medium text-[#0F172A]">
+              {[
+                'One shared booking draft across voice, typing, and slot clicks',
+                'Explicit review and confirmation before anything is booked',
+                'Zero raw clinic audio or full transcripts saved',
+                'Role-separated staff workflows with trackable support requests',
+              ].map(point => (
+                <li key={point} className="flex items-start gap-2.5">
+                  <CheckCircle2 size={18} className="mt-0.5 shrink-0 text-[#2563EB]" />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+
+            <div className="mt-7 flex flex-wrap gap-3">
+              <Link
+                href="/services"
+                className="inline-flex h-10 items-center gap-2 rounded-full bg-[#2563EB] px-5 text-sm font-semibold text-white transition hover:bg-[#1D4ED8]"
+              >
+                Explore Services <ArrowRight size={15} />
+              </Link>
+              <Link
+                href="/body-guide"
+                className="inline-flex h-10 items-center gap-2 rounded-full border border-[#CBD5E1] bg-white px-5 text-sm font-semibold text-[#0F172A] transition hover:bg-[#F8FAFC]"
+              >
+                Explore Body Guide
+              </Link>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* 4. Services Section — Reference A Ice-Blue Panel (real specialties only) */}
+      <section className="mx-auto mt-6 w-full max-w-[1280px] px-4 sm:px-6 lg:px-8">
+        <div className="veya-ice-panel rounded-[28px] border border-[#DBEAFE] px-6 py-12 sm:px-10 lg:px-12">
+          <div className="flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#2563EB]">
+                Our specialties
+              </p>
+              <h2 className="mt-1.5 font-display text-2xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-3xl">
+                Explore Clinic Services
+              </h2>
+            </div>
+            <Link
+              href="/services"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-white px-4 text-xs font-semibold text-[#1D4ED8] transition hover:bg-[#EFF6FF]"
+            >
+              View All <ArrowRight size={14} />
+            </Link>
+          </div>
+
+          {specialties.length > 0 ? (
+            <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
+              {specialties.map((specialty, idx) => {
+                const key = specialty.toLowerCase();
+                const photo = SERVICE_IMAGES[key] || '/images/hero-voice.jpg';
+                const summary =
+                  SERVICE_SUMMARIES[key] || 'In-person clinic consultations with published fees and live scheduling.';
+                const matchingDocs = doctors.filter(d => d.specialty === specialty);
+                const highlighted = idx === 1;
+
                 return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={active}
-                    onClick={() => setHeroTab(tab.id)}
-                    className={cn(
-                      'flex h-10 items-center justify-center gap-2 text-xs font-medium transition sm:text-[13px]',
-                      active
-                        ? 'bg-[#F4F3F0] text-[#0B0B0C] shadow-[inset_0_-1px_0_#F4F3F0]'
-                        : 'text-[#787771] hover:text-[#0B0B0C]'
-                    )}
+                  <article
+                    key={specialty}
+                    className={
+                      highlighted
+                        ? 'veya-hero-gradient flex flex-col justify-between overflow-hidden rounded-[22px] p-6 text-white shadow-[0_14px_34px_rgba(37,99,235,0.18)]'
+                        : 'flex flex-col overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white shadow-[0_10px_30px_rgba(15,23,42,0.04)]'
+                    }
                   >
-                    <span
-                      className={cn(
-                        'inline-block size-3 rounded-full',
-                        tab.dot === 'amber' && 'bg-gradient-to-tr from-[#B84416] via-[#F59E56] to-[#FFD8A8]',
-                        tab.dot === 'iris' && 'bg-gradient-to-tr from-[#5B59B5] via-[#E6C2FF] to-[#9EE2F5]',
-                        tab.dot === 'sage' && 'bg-gradient-to-tr from-[#2E433B] via-[#A7C7B8] to-[#E5EFEA]'
-                      )}
-                      aria-hidden="true"
-                    />
-                    <span className="truncate">{tab.label}</span>
-                  </button>
+                    {!highlighted && (
+                      <div className="overflow-hidden border-b border-[#F1F5F9]">
+                        <img
+                          src={photo}
+                          alt={`${specialty} clinic care (representative photo)`}
+                          className="h-44 w-full object-cover object-top"
+                        />
+                      </div>
+                    )}
+                    <div className={highlighted ? 'flex h-full flex-col justify-between' : 'flex flex-1 flex-col p-6'}>
+                      <div>
+                        <span
+                          className={
+                            highlighted
+                              ? 'inline-flex h-10 w-10 items-center justify-center rounded-xl bg-white/20 text-white backdrop-blur'
+                              : 'inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]'
+                          }
+                        >
+                          <Stethoscope size={19} />
+                        </span>
+                        <h3
+                          className={
+                            highlighted
+                              ? 'mt-4 font-display text-xl font-bold text-white'
+                              : 'mt-4 font-display text-lg font-bold text-[#0F172A]'
+                          }
+                        >
+                          {specialty}
+                        </h3>
+                        <p
+                          className={
+                            highlighted
+                              ? 'mt-2 text-sm leading-relaxed text-white/90'
+                              : 'mt-2 text-sm leading-relaxed text-[#475569]'
+                          }
+                        >
+                          {summary}
+                        </p>
+                      </div>
+
+                      <div className="mt-5 flex items-center justify-between pt-3 text-xs font-semibold">
+                        <span className={highlighted ? 'text-white/85 tabular-nums' : 'text-[#64748B] tabular-nums'}>
+                          {matchingDocs.length} physician{matchingDocs.length > 1 ? 's' : ''}
+                        </span>
+                        <Link
+                          href={`/doctors?specialty=${encodeURIComponent(specialty)}`}
+                          className={
+                            highlighted
+                              ? 'inline-flex items-center gap-1 text-white hover:underline'
+                              : 'inline-flex items-center gap-1 text-[#2563EB] hover:underline'
+                          }
+                        >
+                          Find doctors <ArrowRight size={14} />
+                        </Link>
+                      </div>
+                    </div>
+                  </article>
                 );
               })}
             </div>
-
-            {/* Active Tab Content */}
-            <div className="min-h-[330px] sm:min-h-[355px]">
-              <AnimatePresence mode="wait">
-                {heroTab === 'voice' && (
-                  <motion.div
-                    key="voice"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2 }}
-                    className="flex flex-col items-center justify-center px-4 py-7 sm:px-8 sm:py-8"
-                  >
-                    {/* Tactile sculpted Voice Orb gallery (ElevenLabs home-s0) */}
-                    <div className="flex w-full max-w-5xl items-center justify-center gap-4 overflow-x-auto pb-2 sm:gap-7">
-                      {ORBS.map((orb, idx) => {
-                        const isCenter = idx === activeOrb;
-                        const dist = Math.abs(idx - activeOrb);
-                        const orbSize = isCenter ? 158 : dist === 1 ? 108 : 80;
-                        return (
-                          <button
-                            key={orb.id}
-                            type="button"
-                            onClick={() => setActiveOrb(idx)}
-                            aria-pressed={isCenter}
-                            aria-label={`${orb.label}: ${orb.subtitle}`}
-                            className={cn(
-                              'group relative flex shrink-0 flex-col items-center transition-all duration-300 focus-visible:outline-none',
-                              dist >= 2 && 'hidden md:flex opacity-65 hover:opacity-95',
-                              dist === 1 && 'opacity-85 hover:opacity-100'
-                            )}
-                          >
-                            <div className="relative flex items-center justify-center">
-                              <VoiceOrb
-                                variant={orb.variant}
-                                size={orbSize}
-                                state={isCenter ? 'speaking' : 'idle'}
-                                className={cn(
-                                  'transition-transform duration-300',
-                                  isCenter ? 'shadow-[0_24px_60px_rgba(11,11,12,0.16)]' : 'group-hover:scale-105'
-                                )}
-                              />
-                              {isCenter && (
-                                <Link
-                                  href={orb.href}
-                                  aria-label={`Open ${orb.label}`}
-                                  onClick={e => e.stopPropagation()}
-                                  className="absolute grid size-12 place-items-center rounded-full bg-white text-[#0B0B0C] shadow-md transition hover:scale-105"
-                                >
-                                  <Play size={17} className="translate-x-[1px]" fill="currentColor" aria-hidden="true" />
-                                </Link>
-                              )}
-                            </div>
-                          </button>
-                        );
-                      })}
-                    </div>
-
-                    {/* Selected Orb caption & spoken sample */}
-                    <div className="mt-4 max-w-md text-center" aria-live="polite">
-                      <Link
-                        href={selectedOrb.href}
-                        className="inline-flex items-center gap-1.5 font-display text-lg font-medium text-[#0B0B0C] hover:underline"
-                      >
-                        {selectedOrb.label}
-                        <ArrowUpRight size={15} aria-hidden="true" />
-                      </Link>
-                      <p className="mt-1 text-sm text-[#5C5B57]">{selectedOrb.subtitle}</p>
-                      <p className="mt-3 rounded-full border border-[#E2E1DC] bg-white px-4 py-1.5 text-xs text-[#4A4945]">
-                        {selectedOrb.sample.replace('Dr. Meera speaks Hindi and English.₹700', 'Dr. Meera speaks Hindi and English · ₹700')}
-                      </p>
-                    </div>
-                  </motion.div>
-                )}
-
-                {heroTab === 'stories' && (
-                  <motion.div
-                    key="stories"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2 }}
-                    className="p-4 sm:p-6"
-                  >
-                    <div className="flex h-[310px] flex-col gap-3 md:h-[340px] md:flex-row">
-                      {STORY_PANELS.map((panel, i) => {
-                        const expanded = activePanel === i;
-                        return (
-                          <button
-                            key={panel.id}
-                            type="button"
-                            onClick={() => setActivePanel(i)}
-                            className={cn(
-                              'group relative overflow-hidden rounded-xl bg-[#181715] text-left transition-all duration-500 ease-out',
-                              expanded ? 'flex-[4.5]' : 'hidden md:block md:flex-[0.85] hover:flex-[1.1]'
-                            )}
-                          >
-                            <img
-                              src={panel.image}
-                              alt={panel.title}
-                              className="h-full w-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
-                            />
-                            <div className="absolute inset-0 bg-gradient-to-t from-[#0D0C0B]/80 via-[#0D0C0B]/20 to-transparent" />
-                            <div className="absolute inset-x-0 top-0 p-5">
-                              <span className="inline-block rounded-full bg-white/15 px-3 py-1 text-[11px] font-medium text-white backdrop-blur-md">
-                                {panel.eyebrow}
-                              </span>
-                            </div>
-                            {expanded && (
-                              <div className="absolute inset-x-0 bottom-0 flex flex-col justify-between gap-4 p-6 sm:flex-row sm:items-end">
-                                <div className="max-w-md text-white">
-                                  <h3 className="font-display text-2xl font-normal tracking-tight text-white">
-                                    {panel.title}
-                                  </h3>
-                                  <p className="mt-1.5 text-sm text-white/80">{panel.caption}</p>
-                                </div>
-                                <Link
-                                  href={panel.href}
-                                  onClick={e => e.stopPropagation()}
-                                  className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full bg-white px-5 text-xs font-medium text-[#0B0B0C] transition hover:bg-[#F4F3F0]"
-                                >
-                                  {panel.cta}
-                                  <ArrowRight size={14} aria-hidden="true" />
-                                </Link>
-                              </div>
-                            )}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </motion.div>
-                )}
-
-                {heroTab === 'space' && (
-                  <motion.div
-                    key="space"
-                    initial={{ opacity: 0, y: 6 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -4 }}
-                    transition={{ duration: 0.2 }}
-                    className="grid grid-cols-1 lg:grid-cols-[1.4fr_0.6fr]"
-                  >
-                    <div className="relative h-[280px] overflow-hidden lg:h-[355px]">
-                      <img
-                        src="/images/clinic-space.jpg"
-                        alt="Sunlit Veya Clinic waiting room in Indiranagar, Bengaluru"
-                        className="h-full w-full object-cover"
-                      />
-                    </div>
-                    <div className="flex flex-col justify-between p-7 sm:p-9">
-                      <div>
-                        <p className="text-xs font-medium text-[#787771]">Indiranagar, Bengaluru</p>
-                        <h3 className="mt-2 font-display text-2xl font-normal tracking-tight text-[#0B0B0C]">
-                          Designed to feel unhurried.
-                        </h3>
-                        <p className="mt-3 text-sm leading-relaxed text-[#5C5B57]">
-                          Quiet daylight, honest published fees, and appointments scheduled tightly so you spend time with your doctor — not the lobby.
-                        </p>
-                      </div>
-                      {clinic && (
-                        <div className="mt-8 space-y-2.5 border-t border-[#E2E1DC] pt-5 text-xs text-[#5C5B57]">
-                          <p className="flex items-start gap-2">
-                            <MapPin size={14} className="mt-0.5 shrink-0 text-[#0B0B0C]" aria-hidden="true" />
-                            {clinic.address}
-                          </p>
-                          <p className="flex items-start gap-2">
-                            <Clock3 size={14} className="mt-0.5 shrink-0 text-[#0B0B0C]" aria-hidden="true" />
-                            {clinic.hoursLabel}
-                          </p>
-                          <p className="flex items-start gap-2 tabular-nums">
-                            <Phone size={14} className="mt-0.5 shrink-0 text-[#0B0B0C]" aria-hidden="true" />
-                            {clinic.phone}
-                          </p>
-                        </div>
-                      )}
-                    </div>
-                  </motion.div>
-                )}
-              </AnimatePresence>
-            </div>
-          </div>
-        </section>
-
-        {/* ---------- EXPANDING CINEMATIC STRIP (ElevenLabs /agents hero signature) ---------- */}
-        <section className="border-t border-[#E8E7E2] px-5 py-16 sm:px-10 lg:px-14 lg:py-24">
-          <div className="mb-10 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-            <div>
-              <h2 className="font-display text-3xl font-normal tracking-[-0.025em] text-[#0B0B0C] sm:text-4xl">
-                Care that feels human
-              </h2>
-              <p className="mt-2 max-w-xl text-sm leading-relaxed text-[#5C5B57]">
-                From the first voice call to an in-person visit in Indiranagar, every touchpoint stays connected to one live calendar.
-              </p>
-            </div>
-            <Link
-              href="/doctors"
-              className="inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-[#DCDAD4] bg-white px-5 text-xs font-medium text-[#0B0B0C] transition hover:border-[#0B0B0C]/40"
-            >
-              Meet the care team <ArrowUpRight size={14} aria-hidden="true" />
-            </Link>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-12">
-            <Link
-              href="/assistant"
-              className="group relative overflow-hidden rounded-2xl bg-[#141311] lg:col-span-7"
-            >
-              <div className="aspect-[16/10] lg:aspect-auto lg:h-[420px]">
-                <img
-                  src="/images/hero-voice.jpg"
-                  alt="Patient speaking naturally with Veya voice booking"
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0D0C0B]/80 via-[#0D0C0B]/15 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6 text-white">
-                <div>
-                  <span className="text-xs text-white/75">Live voice booking</span>
-                  <h3 className="mt-1 font-display text-2xl font-normal tracking-tight text-white">
-                    Book a visit in your own language
-                  </h3>
-                </div>
-                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-[#0B0B0C] transition group-hover:scale-105">
-                  <ArrowUpRight size={17} aria-hidden="true" />
-                </span>
-              </div>
-            </Link>
-
-            <Link
-              href="/clinic"
-              className="group relative overflow-hidden rounded-2xl bg-[#141311] lg:col-span-5"
-            >
-              <div className="aspect-[16/10] lg:aspect-auto lg:h-[420px]">
-                <img
-                  src="/images/clinic-space.jpg"
-                  alt="Veya Clinic interior lounge"
-                  className="h-full w-full object-cover transition-transform duration-700 group-hover:scale-[1.03]"
-                />
-              </div>
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0D0C0B]/80 via-[#0D0C0B]/15 to-transparent" />
-              <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-4 p-6 text-white">
-                <div>
-                  <span className="text-xs text-white/75">24, Garden Road</span>
-                  <h3 className="mt-1 font-display text-2xl font-normal tracking-tight text-white">
-                    Visit the clinic
-                  </h3>
-                </div>
-                <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-full bg-white text-[#0B0B0C] transition group-hover:scale-105">
-                  <ArrowUpRight size={17} aria-hidden="true" />
-                </span>
-              </div>
-            </Link>
-          </div>
-        </section>
-
-        {/* ---------- 4-COLUMN FLAT STONE GRID (ElevenLabs home-s3) ---------- */}
-        <section className="border-t border-[#E8E7E2] px-5 py-16 sm:px-10 lg:px-14">
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {CAPABILITIES.map(item => (
-              <Link
-                key={item.title}
-                href={item.href}
-                className="group flex min-h-[210px] flex-col justify-between rounded-2xl bg-[#F4F3F0] p-6 transition hover:bg-[#ECEAE5]"
-              >
-                <span className="grid size-9 place-items-center rounded-lg bg-white text-[#0B0B0C] shadow-[0_1px_2px_rgba(11,11,12,0.06)]">
-                  <item.icon size={17} aria-hidden="true" />
-                </span>
-                <div className="mt-10">
-                  <h3 className="text-[15px] font-medium text-[#0B0B0C]">{item.title}</h3>
-                  <p className="mt-1.5 text-[13px] leading-relaxed text-[#5C5B57]">
-                    {item.description}
-                  </p>
-                </div>
-              </Link>
-            ))}
-          </div>
-        </section>
-
-        {/* ---------- EDITORIAL PHYSICIANS GALLERY ---------- */}
-        <section className="border-t border-[#E8E7E2] px-5 py-16 sm:px-10 lg:px-14 lg:py-24" id="doctors">
-          <div className="mb-10 grid grid-cols-1 gap-6 lg:grid-cols-[1fr_1fr] lg:items-end">
-            <h2 className="font-display text-3xl font-normal tracking-[-0.025em] text-[#0B0B0C] sm:text-4xl">
-              Three specialists,
-              <br />
-              one connected team
-            </h2>
-            <div className="flex flex-col items-start justify-between gap-4 sm:flex-row sm:items-end lg:justify-end">
-              <p className="max-w-sm text-sm leading-relaxed text-[#5C5B57]">
-                Compare specialties, spoken languages, and published fees before choosing an open time.
-              </p>
-              <Link
-                href="/doctors"
-                className="inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full border border-[#DCDAD4] bg-white px-4 text-xs font-medium text-[#0B0B0C] transition hover:border-[#0B0B0C]/40"
-              >
-                All doctors <ArrowUpRight size={13} aria-hidden="true" />
-              </Link>
-            </div>
-          </div>
-
-          {clinic ? (
-            <div className="grid grid-cols-1 gap-6 md:grid-cols-3">
-              {clinic.doctors
-                .filter(d => d.active)
-                .map(doctor => {
-                  const photo = getDoctorPhoto(doctor);
-                  return (
-                    <Link
-                      key={doctor.id}
-                      href={`/doctors/${doctor.id}`}
-                      className="group flex flex-col"
-                    >
-                      <div className="aspect-[3/4] overflow-hidden rounded-2xl bg-[#F2F1EC]">
-                        {photo ? (
-                          <img
-                            src={photo}
-                            alt={doctor.name}
-                            className="h-full w-full object-cover object-top transition-transform duration-700 group-hover:scale-[1.03]"
-                          />
-                        ) : (
-                          <div className="grid h-full w-full place-items-center font-display text-3xl text-[#5C5B57]">
-                            {doctor.initials}
-                          </div>
-                        )}
-                      </div>
-                      <div className="mt-4 flex items-start justify-between gap-3">
-                        <div>
-                          <p className="text-xs text-[#787771]">{doctor.specialty}</p>
-                          <h3 className="mt-0.5 text-lg font-medium text-[#0B0B0C] group-hover:underline">
-                            {doctor.name}
-                          </h3>
-                          <p className="mt-1 text-xs text-[#5C5B57]">
-                            {doctor.languages.join(' · ')}
-                          </p>
-                        </div>
-                        <span className="shrink-0 rounded-full bg-[#F4F3F0] px-3 py-1 tabular-nums text-xs font-medium text-[#0B0B0C]">
-                          ₹{Math.min(doctor.fees.consultation, doctor.fees.follow_up)}+
-                        </span>
-                      </div>
-                    </Link>
-                  );
-                })}
-            </div>
           ) : (
-            <div className="rounded-2xl bg-[#F4F3F0] p-6 text-sm text-[#5C5B57]" role="status">
-              {error ? 'The care team is temporarily unavailable.' : 'Loading physicians…'}{' '}
-              {error && (
-                <button type="button" className="font-medium text-[#0B0B0C] underline" onClick={() => void refresh()}>
-                  Retry
-                </button>
-              )}
+            <div className="mt-8 rounded-2xl border border-[#DBEAFE] bg-white p-8 text-center text-sm text-[#475569]">
+              No clinic services are currently published. Check back shortly or contact reception.
             </div>
           )}
-        </section>
+        </div>
+      </section>
 
-        {/* ---------- PLAN YOUR VISIT + ACCORDION FAQ ---------- */}
-        {clinic && (
-          <section className="grid grid-cols-1 gap-10 border-t border-[#E8E7E2] px-5 py-16 sm:px-10 lg:grid-cols-[0.85fr_1.15fr] lg:px-14 lg:py-24">
-            <div>
-              <h2 className="font-display text-3xl font-normal tracking-[-0.025em] text-[#0B0B0C]">
-                Before you visit
-              </h2>
-              <div className="mt-6 space-y-3 text-sm text-[#5C5B57]">
-                <p className="flex items-start gap-2.5">
-                  <MapPin size={16} className="mt-0.5 shrink-0 text-[#0B0B0C]" aria-hidden="true" />
-                  {clinic.address}
-                </p>
-                <p className="flex items-start gap-2.5">
-                  <Clock3 size={16} className="mt-0.5 shrink-0 text-[#0B0B0C]" aria-hidden="true" />
-                  {clinic.hoursLabel}
-                </p>
-                <p className="flex items-start gap-2.5 tabular-nums">
-                  <Phone size={16} className="mt-0.5 shrink-0 text-[#0B0B0C]" aria-hidden="true" />
-                  {clinic.phone}
-                </p>
-              </div>
-              <Link
-                href="/clinic"
-                className="mt-7 inline-flex h-10 items-center gap-2 rounded-full border border-[#DCDAD4] bg-white px-5 text-xs font-medium text-[#0B0B0C] transition hover:border-[#0B0B0C]/40"
+      {/* 5. Featured Doctors — Real Active Physicians, Zero Fake Ratings */}
+      <section className="mx-auto w-full max-w-[1280px] px-4 py-14 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#2563EB]">
+              Our specialists
+            </p>
+            <h2 className="mt-1.5 font-display text-2xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-3xl">
+              Meet the Care Team
+            </h2>
+          </div>
+          <Link
+            href="/doctors"
+            className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+          >
+            All Doctors <ArrowRight size={14} />
+          </Link>
+        </div>
+
+        <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+          {doctors.map(doctor => {
+            const photo = getDoctorPhoto(doctor);
+            return (
+              <article
+                key={doctor.id}
+                className="flex flex-col overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white p-3.5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(37,99,235,0.1)]"
               >
-                Clinic details <ArrowRight size={14} aria-hidden="true" />
+                <div className="overflow-hidden rounded-[16px] bg-[linear-gradient(155deg,#DBEAFE_0%,#EDE9FE_55%,#FCE7F3_100%)]">
+                  {photo ? (
+                    <img
+                      src={photo}
+                      alt={`${doctor.name} (${clinic?.demo ? 'representative demo photo' : doctor.specialty})`}
+                      className="aspect-[4/3.6] w-full object-cover object-top"
+                    />
+                  ) : (
+                    <div className="flex aspect-[4/3.6] w-full items-center justify-center font-display text-3xl font-bold text-[#1D4ED8]">
+                      {doctor.initials}
+                    </div>
+                  )}
+                </div>
+
+                <div className="flex flex-1 flex-col px-1.5 pt-4 pb-1">
+                  <span className="inline-flex w-fit rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+                    {doctor.specialty}
+                  </span>
+                  <h3 className="mt-2.5 font-display text-lg font-bold text-[#0F172A]">
+                    <Link href={`/doctors/${doctor.id}`} className="hover:text-[#2563EB]">
+                      {doctor.name}
+                    </Link>
+                  </h3>
+                  <p className="mt-1 text-xs text-[#64748B]">
+                    {doctor.qualifications} · {doctor.experience} yrs experience
+                  </p>
+                  <p className="mt-2 text-xs font-medium text-[#475569] tabular-nums">
+                    {doctor.languages.join(' · ')} · Consultation ₹{doctor.fees.consultation}
+                  </p>
+
+                  <div className="mt-4 flex items-center gap-2 pt-2">
+                    <Link
+                      href={`/book?doctor=${encodeURIComponent(doctor.id)}`}
+                      className="inline-flex h-9 flex-1 items-center justify-center rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+                    >
+                      Book Visit
+                    </Link>
+                    <Link
+                      href={`/doctors/${doctor.id}`}
+                      aria-label={`View ${doctor.name}'s profile`}
+                      className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] text-[#0F172A] transition hover:bg-[#F8FAFC]"
+                    >
+                      <ArrowUpRight size={15} />
+                    </Link>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* 6. Booking Entry Panel — Reference A Ice-Blue Split Card */}
+      <section className="mx-auto w-full max-w-[1280px] px-4 sm:px-6 lg:px-8">
+        <div className="veya-ice-panel grid items-center gap-10 rounded-[28px] border border-[#DBEAFE] px-6 py-12 sm:px-10 lg:grid-cols-[1.05fr_0.95fr] lg:px-12">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#2563EB]">
+              Book online
+            </p>
+            <h2 className="mt-1.5 font-display text-2xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-3xl">
+              Schedule Your Appointment in Minutes
+            </h2>
+            <p className="mt-3 max-w-lg text-sm leading-relaxed text-[#475569]">
+              Choose a doctor and live IST slot manually, or speak in Hindi, Hinglish, or English while the exact same booking draft updates on screen.
+            </p>
+
+            <ol className="mt-6 space-y-4">
+              {[
+                { step: '01', title: 'Choose your doctor or explore body areas', text: 'Filter by specialty, language, or published fee.' },
+                { step: '02', title: 'Pick a live time slot (form or voice)', text: 'Every slot comes directly from the clinic calendar.' },
+                { step: '03', title: 'Verify email OTP & confirm explicitly', text: 'Receive a server-confirmed reference you can manage anytime.' },
+              ].map(item => (
+                <li key={item.step} className="flex items-start gap-3.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#2563EB] text-xs font-bold tabular-nums text-white">
+                    {item.step}
+                  </span>
+                  <div>
+                    <strong className="block text-sm font-semibold text-[#0F172A]">{item.title}</strong>
+                    <span className="text-xs text-[#64748B]">{item.text}</span>
+                  </div>
+                </li>
+              ))}
+            </ol>
+
+            {/* Emergency gradient banner (matches Reference A hotline slot cleanly) */}
+            <div className="veya-hero-gradient mt-7 rounded-2xl p-5 text-white shadow-md">
+              <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-white/85">
+                Emergency in India
+              </p>
+              <p className="mt-1 font-display text-2xl font-bold tabular-nums">Call 112</p>
+              <p className="mt-1 text-xs leading-relaxed text-white/90">
+                An appointment or support request is not emergency care. Reception: {clinic?.phone || '+91 80 5550 0123'}
+              </p>
+            </div>
+          </div>
+
+          <form
+            onSubmit={handleQuickBook}
+            className="rounded-[24px] border border-[#E2E8F0] bg-white p-6 shadow-[0_14px_40px_rgba(15,23,42,0.06)] sm:p-8"
+          >
+            <h3 className="font-display text-xl font-bold text-[#0F172A]">Start a Booking</h3>
+            <p className="mt-1 text-xs text-[#64748B]">No account required to browse live availability.</p>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label htmlFor="quick-doctor" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.05em] text-[#475569]">
+                  Preferred Doctor
+                </label>
+                <div className="relative">
+                  <UserRound size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B]" />
+                  <select
+                    id="quick-doctor"
+                    value={selectedDoctor}
+                    onChange={e => setSelectedDoctor(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white pl-9 pr-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  >
+                    <option value="">Any active doctor</option>
+                    {doctors.map(d => (
+                      <option key={d.id} value={d.id}>
+                        {d.name} · {d.specialty} (₹{d.fees.consultation})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label htmlFor="quick-date" className="mb-1.5 block text-xs font-semibold uppercase tracking-[0.05em] text-[#475569]">
+                  Preferred Date
+                </label>
+                <div className="relative">
+                  <CalendarDays size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B]" />
+                  <input
+                    id="quick-date"
+                    type="date"
+                    value={selectedDate}
+                    onChange={e => setSelectedDate(e.target.value)}
+                    className="h-11 w-full rounded-xl border border-[#CBD5E1] bg-white pl-9 pr-3 text-sm text-[#0F172A] focus:border-[#2563EB] focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#2563EB] px-5 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1D4ED8]"
+              >
+                Check Live Slots <ArrowRight size={16} />
+              </button>
+
+              <Link
+                href={selectedDoctor ? `/assistant?doctor=${encodeURIComponent(selectedDoctor)}` : '/assistant'}
+                className="inline-flex h-11 w-full items-center justify-center gap-2 rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-5 text-sm font-semibold text-[#1D4ED8] transition hover:bg-[#DBEAFE]"
+              >
+                <AudioLines size={16} /> Or Book by Voice with Veya
               </Link>
             </div>
+          </form>
+        </div>
+      </section>
 
-            <div className="border-t border-[#E8E7E2]">
-              <Accordion type="single" collapsible defaultValue="faq-0" className="w-full">
-                {clinic.faqs.map((faq, index) => (
-                  <AccordionItem key={faq.question} value={`faq-${index}`} className="border-[#E8E7E2]">
-                    <AccordionTrigger className="py-5 text-[15px] font-medium text-[#0B0B0C] hover:text-[#3F3E3B]">
-                      {faq.question}
-                    </AccordionTrigger>
-                    <AccordionContent className="text-sm leading-relaxed text-[#5C5B57]">
-                      {faq.answer}
-                    </AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
-            </div>
-          </section>
-        )}
+      {/* 7. Why Veya — 3×2 Hairline Feature Grid (Honest Capabilities Only) */}
+      <section className="mx-auto w-full max-w-[1280px] px-4 py-14 sm:px-6 lg:px-8">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#2563EB]">
+              Built for trust
+            </p>
+            <h2 className="mt-1.5 font-display text-2xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-3xl">
+              Why Patients Use Veya
+            </h2>
+          </div>
+          <p className="max-w-md text-sm text-[#64748B]">
+            Every capability below is wired directly to the clinic backend — no mock dashboards or hidden voice recording.
+          </p>
+        </div>
 
-        {/* ---------- DARK CINEMA CLOSING BAND (Hume / LiveKit obsidian stage) ---------- */}
-        <section className="px-3 pb-10 sm:px-6 lg:px-10 lg:pb-14">
-          <div className="flex flex-col items-center justify-between gap-10 rounded-3xl bg-[#0D0C0B] px-7 py-14 text-[#F5F4F0] md:flex-row md:px-14 md:py-16">
-            <div className="max-w-lg text-center md:text-left">
-              <p className="text-xs text-[#A3A09A]">Veya Voice Studio</p>
-              <h2 className="mt-2 font-display text-3xl font-normal tracking-[-0.025em] text-[#F5F4F0] sm:text-4xl">
-                Start with a conversation.
-              </h2>
-              <p className="mt-3 text-sm leading-relaxed text-[#A3A09A]">
-                Speak with Veya or pick a time yourself — both write to the exact same live clinic calendar.
-              </p>
-              <div className="mt-7 flex flex-wrap items-center justify-center gap-3 md:justify-start">
-                <Link
-                  href="/assistant"
-                  className="inline-flex h-10 items-center gap-2 rounded-full bg-white px-5 text-sm font-medium text-[#0D0C0B] transition hover:bg-[#ECEAE5]"
-                >
-                  Talk to Veya
-                </Link>
-                <Link
-                  href="/book"
-                  className="inline-flex h-10 items-center gap-2 rounded-full border border-[#3B3834] px-5 text-sm font-medium text-[#F5F4F0] transition hover:bg-white/10"
-                >
-                  Book manually
-                </Link>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {[
+            { icon: AudioLines, title: 'Voice + Manual Together', desc: 'Speak in Hindi, Hinglish, or English while tapping real calendar slots in the same draft.', href: '/assistant' },
+            { icon: ShieldCheck, title: 'Zero Saved Audio', desc: 'Clinic voice sessions never store raw audio or full transcripts in MongoDB or browser storage.', href: '/privacy' },
+            { icon: HeartPulse, title: 'Educational Body Guide', desc: 'Browse clinic intake body areas to find relevant specialties — never an automated diagnosis.', href: '/body-guide' },
+            { icon: CalendarDays, title: 'Server-Verified Slots', desc: 'Confirmation only happens after explicit review and server verification prevents double-booking.', href: '/book' },
+            { icon: MessageSquare, title: 'Tracked Support Help', desc: 'Raise billing, scheduling, records, or clinical callback requests with role-isolated queues.', href: '/help' },
+            { icon: Phone, title: 'Direct Clinic Reception', desc: `Reach reception at ${clinic?.phone || '+91 80 5550 0123'} anytime during opening hours.`, href: '/clinic' },
+          ].map(({ icon: Icon, title, desc, href }) => (
+            <Link
+              key={title}
+              href={href}
+              className="group rounded-2xl border border-[#E2E8F0] bg-white p-6 transition hover:border-[#BFDBFE] hover:shadow-[0_10px_28px_rgba(37,99,235,0.08)]"
+            >
+              <div className="flex items-start justify-between">
+                <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
+                  <Icon size={18} />
+                </span>
+                <ArrowUpRight size={16} className="text-[#94A3B8] transition group-hover:text-[#2563EB]" />
               </div>
-            </div>
+              <h3 className="mt-4 font-display text-base font-bold text-[#0F172A]">{title}</h3>
+              <p className="mt-1.5 text-sm leading-relaxed text-[#64748B]">{desc}</p>
+            </Link>
+          ))}
+        </div>
+      </section>
 
-            <Link href="/assistant" aria-label="Open Veya Voice Studio" className="group relative flex shrink-0 items-center justify-center">
-              <VoiceOrb variant="amber" size={168} state="speaking" className="transition-transform duration-500 group-hover:scale-105" />
+      {/* 8. FAQs */}
+      {clinic?.faqs && clinic.faqs.length > 0 && (
+        <section className="mx-auto w-full max-w-[900px] px-4 pb-12 sm:px-6 lg:px-8">
+          <div className="text-center">
+            <p className="text-xs font-semibold uppercase tracking-[0.1em] text-[#2563EB]">FAQ</p>
+            <h2 className="mt-1.5 font-display text-2xl font-bold tracking-[-0.025em] text-[#0F172A] sm:text-3xl">
+              Common Questions
+            </h2>
+          </div>
+
+          <Accordion type="single" collapsible className="mt-7 rounded-2xl border border-[#E2E8F0] bg-white px-6 shadow-[0_8px_24px_rgba(15,23,42,0.04)]">
+            {clinic.faqs.map((faq, idx) => (
+              <AccordionItem key={faq.question} value={`faq-${idx}`} className="border-[#E2E8F0]">
+                <AccordionTrigger className="py-4 text-left text-sm font-semibold text-[#0F172A] hover:no-underline">
+                  {faq.question}
+                </AccordionTrigger>
+                <AccordionContent className="pb-4 text-sm leading-relaxed text-[#475569]">
+                  {faq.answer}
+                </AccordionContent>
+              </AccordionItem>
+            ))}
+          </Accordion>
+        </section>
+      )}
+
+      {/* 9. Final Gradient CTA Banner (replaces fake metrics banner with real booking CTA) */}
+      <section className="mx-auto w-full max-w-[1280px] px-4 pb-4 sm:px-6 lg:px-8">
+        <div className="veya-hero-gradient flex flex-col items-start justify-between gap-6 rounded-[28px] px-7 py-10 text-white shadow-[0_20px_50px_rgba(37,99,235,0.16)] md:flex-row md:items-center md:px-12">
+          <div>
+            <h2 className="font-display text-2xl font-bold tracking-[-0.02em] sm:text-3xl">
+              Ready to Book Your Visit?
+            </h2>
+            <p className="mt-2 max-w-xl text-sm text-white/90">
+              <MapPin size={14} className="mr-1 inline" />
+              {clinic?.address || 'Bengaluru, Karnataka'} ·{' '}
+              <Clock3 size={14} className="mx-1 inline" />
+              {clinic?.hoursLabel || 'See Clinic hours'}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-3">
+            <Link
+              href="/book"
+              className="inline-flex h-11 items-center gap-2 rounded-full bg-white px-6 text-sm font-semibold text-[#1D4ED8] shadow-sm transition hover:bg-[#EFF6FF]"
+            >
+              Book Appointment <ArrowRight size={15} />
+            </Link>
+            <Link
+              href="/assistant"
+              className="inline-flex h-11 items-center gap-2 rounded-full border border-white/35 bg-white/15 px-6 text-sm font-semibold text-white backdrop-blur transition hover:bg-white/25"
+            >
+              <AudioLines size={15} /> Talk to Veya
             </Link>
           </div>
-        </section>
-      </div>
-
-      {/* Floating voice pill — appears cleanly after scrolling past hero */}
-      {showFloatingPill && (
-        <Link
-          href="/assistant"
-          className="floating-voice-pill fixed bottom-5 left-1/2 z-40 inline-flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-[#E2E1DC] bg-white/95 py-1.5 pl-1.5 pr-5 text-[13px] font-medium text-[#0B0B0C] shadow-[0_12px_32px_rgba(11,11,12,0.14)] backdrop-blur-md transition hover:scale-[1.02] hover:bg-white"
-        >
-          <VoiceOrb variant="sage" size={28} state="idle" />
-          <span>Talk to Veya</span>
-        </Link>
-      )}
+        </div>
+      </section>
     </div>
   );
 }

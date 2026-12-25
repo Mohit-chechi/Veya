@@ -1468,31 +1468,31 @@ p {
 
 .record-status.confirmed,
 .record-status.assigned {
-  background: #F4F3F0;
-  color: #0B0B0C;
-  border-color: #93C5FD;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
 }
 
 .record-status.arrived,
 .record-status.completed,
 .record-status.resolved {
-  background: #ECFDF3;
-  color: #166534;
-  border-color: #B7E4C7;
+  background: #ECFDF5;
+  color: #059669;
+  border-color: #A7F3D0;
 }
 
 .record-status.in_consultation,
 .record-status.in_progress {
-  background: #F4F3F0;
-  color: #0B0B0C;
-  border-color: #DDDCD6;
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border-color: #BFDBFE;
 }
 
 .record-status.cancelled,
 .record-status.no_show {
-  background: #FFF1F2;
-  color: #9F1239;
-  border-color: #FECDD3;
+  background: #FEF2F2;
+  color: #B91C1C;
+  border-color: #FECACA;
 }
 
 .record-status.waiting_clinic,
@@ -2254,8 +2254,8 @@ p {
 }
 
 .calendar-event.in_consultation {
-  background: #F4F3F0;
-  border-color: #DDDCD6;
+  background: #EFF6FF;
+  border-color: #BFDBFE;
 }
 
 .calendar-event.cancelled,

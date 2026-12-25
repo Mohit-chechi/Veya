@@ -23,6 +23,12 @@ import {
   WifiOff,
   PanelLeftClose,
   PanelLeftOpen,
+  Mail,
+  Home,
+  AudioLines,
+  ShieldCheck,
+  Building2,
+  MessageSquare,
 } from 'lucide-react';
 import { api, Actor, Clinic } from '@/api/clinic';
 import { AppShell } from '@/components/app-shell';
@@ -102,29 +108,50 @@ function OfflineBanner() {
   if (!offline && status !== 'unavailable') return null;
 
   return (
-    <div className="offline-banner no-print" role="alert">
-      <WifiOff size={15} aria-hidden="true" />
+    <div
+      className="no-print flex items-center justify-center gap-2.5 border-b border-amber-200 bg-amber-50 px-4 py-2 text-xs font-medium text-amber-900"
+      role="alert"
+    >
+      <WifiOff size={14} aria-hidden="true" />
       <span>
         {offline
           ? 'You appear to be offline. Reconnect to load live clinic slots.'
           : 'Clinic service is temporarily unreachable. Some live slots may not load.'}
       </span>
-      <button type="button" onClick={() => void runHealthCheck()}>
+      <button
+        type="button"
+        onClick={() => void runHealthCheck()}
+        className="rounded-full border border-amber-300 bg-white px-2.5 py-0.5 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+      >
         Retry
       </button>
     </div>
   );
 }
 
-export function Brand({ small = false }: { small?: boolean }) {
+export function Brand({ inverted = false }: { inverted?: boolean }) {
   return (
-    <Link href="/" className={cn('cura-brand', small && 'brand-small')} aria-label="Veya home">
-      <span className="brand-mark veya-mark" aria-hidden="true">
-        <i />
-        <i />
+    <Link
+      href="/"
+      className={cn(
+        'inline-flex items-center gap-2 font-display text-[1.2rem] font-bold tracking-[-0.03em]',
+        inverted ? 'text-white' : 'text-[#0F172A]'
+      )}
+      aria-label="Veya home"
+    >
+      <span
+        className={cn(
+          'inline-flex h-8 w-8 items-center justify-center rounded-xl',
+          inverted ? 'bg-[#2563EB] text-white' : 'bg-[#2563EB] text-white shadow-sm'
+        )}
+        aria-hidden="true"
+      >
+        <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M5 7l7 11 7-11" />
+        </svg>
       </span>
       <span>
-        veya<span className="brand-period">.</span>
+        veya<span className="text-[#2563EB]">.</span>
       </span>
     </Link>
   );
@@ -140,6 +167,15 @@ const staffLinks = [
   { href: '/staff/settings', name: 'Clinic settings', icon: Settings2, roles: ['manager'] },
 ];
 
+const publicNavLinks = [
+  { href: '/', label: 'Home' },
+  { href: '/services', label: 'Services' },
+  { href: '/body-guide', label: 'Body Guide' },
+  { href: '/doctors', label: 'Doctors' },
+  { href: '/clinic', label: 'Clinic' },
+  { href: '/help', label: 'Help' },
+];
+
 export function CuraShell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
   const router = useRouter();
@@ -148,6 +184,7 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
   const [collapsed, setCollapsed] = useState(false);
 
   const isStaff = path.startsWith('/staff');
+  const isPatient = path.startsWith('/my');
   const legacy = path.startsWith('/dev') || path.startsWith('/calls') || path === '/settings';
 
   useEffect(() => {
@@ -162,214 +199,489 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
     );
   }
 
+  /* Staff Operational Shell (neutral surface + restrained Royal Blue #2563EB) */
   if (isStaff && path !== '/staff/sign-in') {
+    const allowed = actor?.role ? staffLinks.filter(l => l.roles.includes(actor.role!)) : [];
+    const activeLabel = staffLinks.find(l => (l.href === '/staff' ? path === l.href : path.startsWith(l.href)))?.name || 'Workspace';
+
     return (
-      <div className={cn('staff-frame', collapsed && 'is-collapsed')}>
-        <aside className={cn('staff-sidebar', open && 'is-open', collapsed && 'is-collapsed')}>
-          <div className={cn('flex items-center gap-2', collapsed ? 'justify-center mb-5' : 'justify-between')}>
-            {!collapsed && <Brand small />}
+      <div data-surface="staff" className={cn('staff-shell', collapsed && 'sidebar-collapsed')}>
+        <aside className="staff-sidebar no-print !bg-white !text-[#0F172A] !border-r !border-[#E2E8F0]">
+          <div className="staff-sidebar-head !border-b !border-[#E2E8F0]">
+            {!collapsed && <Brand />}
             <button
               type="button"
-              onClick={() => setCollapsed(prev => !prev)}
+              className="staff-collapse-btn !text-[#475569] hover:!bg-[#F1F5F9] hover:!text-[#0F172A]"
+              onClick={() => setCollapsed(v => !v)}
               aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-              className="hidden h-8 w-8 shrink-0 place-items-center rounded-md text-slate-400 transition hover:bg-white/10 hover:text-white lg:grid"
             >
-              {collapsed ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
+              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
             </button>
           </div>
-          {!collapsed && <div className="workspace-label">CLINIC WORKSPACE</div>}
-          <nav aria-label="Staff navigation">
-            {staffLinks
-              .filter(l => l.roles.includes(actor?.role || ''))
-              .map(l => (
+          {!collapsed && (
+            <div className="mx-3 mt-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs">
+              <strong className="block font-semibold text-[#0F172A]">{clinic?.name || 'Veya Clinic'}</strong>
+              <span className="mt-0.5 block text-[11px] text-[#64748B]">
+                {actor?.role ? `${actor.role[0].toUpperCase()}${actor.role.slice(1)} workspace` : 'Staff workspace'}
+              </span>
+            </div>
+          )}
+          <nav aria-label="Staff navigation" className="mt-3 flex flex-col gap-1 px-2">
+            {allowed.map(({ href, name, icon: Icon }) => {
+              const active = href === '/staff' ? path === href : path.startsWith(href);
+              return (
                 <Link
-                  key={l.href}
-                  href={l.href}
-                  title={collapsed ? l.name : undefined}
-                  aria-label={collapsed ? l.name : undefined}
+                  key={href}
+                  href={href}
+                  title={collapsed ? name : undefined}
                   className={cn(
-                    'staff-nav',
-                    (path === l.href || (l.href !== '/staff' && path.startsWith(l.href))) && 'active',
-                    collapsed && 'justify-center px-0'
+                    'flex items-center gap-2.5 rounded-full px-3 py-2 text-sm font-medium transition',
+                    active
+                      ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
                   )}
                 >
-                  <l.icon size={18} className="shrink-0" />
-                  {!collapsed && l.name}
-                  {!collapsed && l.href === '/staff/requests' && <span className="nav-dot" aria-hidden="true" />}
+                  <Icon size={17} aria-hidden="true" />
+                  {!collapsed && <span>{name}</span>}
                 </Link>
-              ))}
+              );
+            })}
           </nav>
-          <div className={cn('sidebar-bottom', collapsed && 'flex-col gap-2')}>
-            <div className="mini-avatar" title={actor?.role || 'Staff'}>
-              {actor?.role?.slice(0, 1).toUpperCase() || '?'}
-            </div>
+          <div className="staff-sidebar-foot !border-t !border-[#E2E8F0] !mt-auto">
             {!collapsed && (
-              <div>
-                <strong>
-                  {actor?.role ? `${actor.role[0].toUpperCase()}${actor.role.slice(1)} team` : 'Staff access'}
-                </strong>
-                <span>Veya Clinic</span>
-              </div>
+              <Link href="/" className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#64748B] hover:text-[#2563EB]">
+                Patient site <ArrowUpRight size={13} />
+              </Link>
             )}
             <button
               type="button"
-              className="icon-button"
-              aria-label="Sign out"
-              title="Sign out"
-              onClick={() => {
-                void api('/auth/sign-out', { method: 'POST', body: {} }).then(() =>
-                  router.push('/staff/sign-in')
-                );
+              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+              onClick={async () => {
+                await api('/auth/sign-out', { method: 'POST', body: {} });
+                router.push('/staff/sign-in');
               }}
             >
-              <LogOut size={17} />
+              <LogOut size={15} />
+              {!collapsed && <span>Sign out</span>}
             </button>
           </div>
         </aside>
-        <div className="staff-main">
+
+        <div className="staff-main !bg-[#F4F6F8]">
           <OfflineBanner />
-          <header className="staff-topbar">
-            <button
-              type="button"
-              aria-label="Open staff navigation"
-              className="icon-button mobile-menu"
-              onClick={() => setOpen(!open)}
-            >
-              {open ? <X size={20} /> : <Menu size={20} />}
-            </button>
-            <span>
-              <span className="online-dot" aria-hidden="true" />
-              One clinic. One shared calendar.
-            </span>
-            <div className="topbar-right">
-              {clinic?.demo && <span className="demo-tag">Fictional demo</span>}
-              <Link href="/">
-                Patient website <ArrowUpRight size={14} />
+          <header className="staff-topbar no-print !bg-white !border-b !border-[#E2E8F0]">
+            <div>
+              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#64748B]">
+                {clinic?.name || 'Veya Clinic'}
+              </span>
+              <h2 className="text-base font-semibold text-[#0F172A]">{activeLabel}</h2>
+            </div>
+            <div className="flex items-center gap-2">
+              {clinic?.demo && (
+                <span className="rounded-full bg-[#EFF6FF] px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8]">
+                  Demo mode
+                </span>
+              )}
+              <Link
+                href="/staff/appointments/new"
+                className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+              >
+                <CalendarDays size={14} /> New booking
               </Link>
             </div>
           </header>
-          {loading ? (
-            <PageLoading />
-          ) : actor?.kind !== 'staff' ? (
-            <div className="page-container">
-              <div className="access-card surface-card">
-                <Stethoscope size={32} />
-                <h1>Welcome to your workspace</h1>
-                <p>Sign in with your clinic account to see permitted appointments and requests.</p>
-                <Link className="btn primary" href="/staff/sign-in">
-                  Staff sign in <ArrowRight size={16} />
-                </Link>
-              </div>
-            </div>
-          ) : (
-            <main className="staff-content">{children}</main>
-          )}
+          <main className="staff-content">{children}</main>
         </div>
       </div>
     );
   }
 
-  const signedIn = actor?.kind === 'patient';
-  const profileLink = signedIn ? '/my' : '/verify?returnTo=%2Fmy';
-  const page = (href: string) => (path === href || path.startsWith(href + '/') ? ('page' as const) : undefined);
+  /* Patient Portal Shell — Reference B (mint, ice blue & white, Royal Blue #2563EB accents) */
+  if (isPatient) {
+    const patientMainLinks = [
+      { href: '/my', label: 'Overview', icon: Home },
+      { href: '/my/appointments', label: 'Appointments', icon: CalendarDays },
+      { href: '/my/requests', label: 'Requests', icon: MessageSquare },
+      { href: '/body-guide', label: 'Body Guide', icon: HeartPulse },
+    ];
+    const patientCareLinks = [
+      { href: '/book', label: 'Book a visit', icon: CalendarDays },
+      { href: '/assistant', label: 'Talk to Veya', icon: AudioLines },
+      { href: '/clinic', label: 'Clinic info', icon: Building2 },
+      { href: '/privacy', label: 'Privacy', icon: ShieldCheck },
+    ];
+    const verifiedPatient = actor?.kind === 'patient';
+
+    return (
+      <div
+        data-surface="patient"
+        className="flex min-h-screen bg-[radial-gradient(circle_at_top_left,#EFF6FF_0%,#F2FAF7_50%,#F4F8FF_100%)] text-[#0F172A]"
+      >
+        <a
+          href="#main-content"
+          className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[#2563EB] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+        >
+          Skip to content
+        </a>
+
+        {/* Left Reference B Sidebar (desktop) */}
+        <aside className="no-print hidden w-[236px] shrink-0 flex-col border-r border-[#E2E8F0] bg-white/95 backdrop-blur lg:flex">
+          <div className="px-5 pt-5 pb-4">
+            <Brand />
+            <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
+              <strong className="block text-xs font-bold text-[#0F172A]">
+                {clinic?.name || 'Veya Clinic'}
+              </strong>
+              {clinic?.demo && (
+                <span className="mt-1 inline-flex rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2 py-0.5 text-[10px] font-semibold text-[#1D4ED8]">
+                  Demo preview
+                </span>
+              )}
+            </div>
+          </div>
+
+          <nav aria-label="Patient portal navigation" className="flex-1 space-y-5 px-3 py-2">
+            <div>
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">
+                Main
+              </p>
+              <div className="mt-1.5 space-y-1">
+                {patientMainLinks.map(({ href, label: linkLabel, icon: Icon }) => {
+                  const active = href === '/my' ? path === '/my' : path.startsWith(href);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      className={cn(
+                        'flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition',
+                        active
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                      )}
+                    >
+                      <Icon size={16} aria-hidden="true" />
+                      <span>{linkLabel}</span>
+                    </Link>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div>
+              <p className="px-2.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-[#94A3B8]">
+                Care
+              </p>
+              <div className="mt-1.5 space-y-1">
+                {patientCareLinks.map(({ href, label: linkLabel, icon: Icon }) => (
+                  <Link
+                    key={href}
+                    href={href}
+                    className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  >
+                    <Icon size={16} aria-hidden="true" />
+                    <span>{linkLabel}</span>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          </nav>
+
+          <div className="mt-auto border-t border-[#E2E8F0] p-4">
+            {verifiedPatient ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#EFF6FF] text-xs font-bold text-[#1D4ED8]">
+                    {actor.contact?.slice(0, 2).toUpperCase() || 'VP'}
+                  </span>
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-[#0F172A]">
+                      {actor.contact}
+                    </p>
+                    <p className="flex items-center gap-1 text-[10px] font-medium text-[#059669]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#059669]" />
+                      Email OTP verified
+                    </p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  aria-label="Sign out"
+                  onClick={async () => {
+                    await api('/auth/sign-out', { method: 'POST', body: {} });
+                    router.push('/');
+                  }}
+                  className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[#64748B] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                >
+                  <LogOut size={15} />
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/verify?returnTo=%2Fmy"
+                className="inline-flex h-9 w-full items-center justify-center rounded-full bg-[#2563EB] px-3 text-xs font-semibold text-white hover:bg-[#1D4ED8]"
+              >
+                Sign in with OTP
+              </Link>
+            )}
+          </div>
+        </aside>
+
+        <div className="flex min-w-0 flex-1 flex-col">
+          <OfflineBanner />
+          {/* Mobile Patient Header */}
+          <header className="no-print flex h-14 items-center justify-between border-b border-[#E2E8F0] bg-white/95 px-4 lg:hidden">
+            <Brand />
+            <div className="flex items-center gap-2">
+              <Link
+                href="/book"
+                className="inline-flex h-8 items-center rounded-full bg-[#2563EB] px-3 text-xs font-semibold text-white"
+              >
+                Book
+              </Link>
+              <Link
+                href="/"
+                className="inline-flex h-8 items-center rounded-full border border-[#E2E8F0] bg-white px-3 text-xs font-medium text-[#475569]"
+              >
+                Home
+              </Link>
+            </div>
+          </header>
+          <main id="main-content" className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+            {children}
+          </main>
+        </div>
+      </div>
+    );
+  }
+
+  /* Public (Reference A) Shell */
+  const surface = isPatient ? 'patient' : 'public';
+  const specialties = clinic
+    ? [...new Set(clinic.doctors.filter(d => d.active).map(d => d.specialty))]
+    : [];
+  const verifiedPatient = actor?.kind === 'patient';
 
   return (
-    <div className="patient-frame">
-      <a className="veya-skip" href="#main-content">
+    <div
+      data-surface={surface}
+      className={cn(
+        'flex min-h-screen flex-col',
+        isPatient
+          ? 'bg-[radial-gradient(circle_at_top_left,#EFF6FF_0%,#F2FAF7_50%,#F4F8FF_100%)]'
+          : 'bg-[#F8FAFC]'
+      )}
+    >
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-full focus:bg-[#2563EB] focus:px-4 focus:py-2 focus:text-xs focus:font-semibold focus:text-white focus:shadow-lg"
+      >
         Skip to content
       </a>
       <OfflineBanner />
-      <header className="patient-header veya-navbar">
-        <div className="patient-header-inner">
-          <Brand />
-          <nav className={cn('patient-nav', open && 'is-open')} aria-label="Patient navigation">
-            <Link href="/doctors" aria-current={page('/doctors')}>
-              Care team
-            </Link>
-            <Link href="/book" aria-current={page('/book')}>
-              Book manually
-            </Link>
-            <Link href="/help" aria-current={page('/help')}>
-              Raise a request
-            </Link>
-            <Link href="/my/requests" aria-current={page('/my/requests')}>
-              Track requests
-            </Link>
+
+      {/* Public & Patient Top Header (Reference A crisp white rounded shell) */}
+      <header className="no-print sticky top-0 z-40 border-b border-[#E2E8F0]/80 bg-white/95 backdrop-blur">
+        <div className="mx-auto flex h-16 w-full max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+          <div className="flex items-center gap-3">
+            <Brand />
+            {clinic?.demo && !loading && (
+              <span className="hidden rounded-full border border-[#BFDBFE] bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8] sm:inline-flex">
+                Demo preview
+              </span>
+            )}
+          </div>
+
+          <nav className="hidden items-center gap-1 lg:flex" aria-label="Main navigation">
+            {publicNavLinks.map(item => {
+              const active = item.href === '/' ? path === '/' : path.startsWith(item.href);
+              return (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={cn(
+                    'rounded-full px-3.5 py-2 text-sm font-medium transition',
+                    active
+                      ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                  )}
+                >
+                  {item.label}
+                </Link>
+              );
+            })}
           </nav>
-          <div className="header-actions">
-            <Link href={profileLink} className="veya-account" aria-label={signedIn ? 'My profile' : 'Sign in'}>
-              <UserRound size={17} />
-              <span>{signedIn ? 'My profile' : 'Sign in'}</span>
+
+          <div className="hidden items-center gap-2.5 lg:flex">
+            <Link
+              href={verifiedPatient ? '/my' : '/verify'}
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-4 text-sm font-medium text-[#0F172A] transition hover:bg-[#F8FAFC]"
+            >
+              <UserRound size={15} className="text-[#475569]" />
+              {verifiedPatient ? 'My Clinic' : 'Sign in'}
             </Link>
-            <Link href="/assistant" className="btn primary header-book">
-              <span>Talk to Veya</span>
+            <Link
+              href="/book"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-sm font-semibold text-white shadow-xs transition hover:bg-[#1D4ED8]"
+            >
+              Book Appointment
+              <ArrowRight size={15} />
+            </Link>
+          </div>
+
+          <div className="flex items-center gap-2 lg:hidden">
+            <Link
+              href="/book"
+              className="inline-flex h-9 items-center rounded-full bg-[#2563EB] px-3.5 text-xs font-semibold text-white"
+            >
+              Book
             </Link>
             <button
               type="button"
-              className="icon-button mobile-menu"
+              onClick={() => setOpen(v => !v)}
+              aria-label={open ? 'Close menu' : 'Open menu'}
               aria-expanded={open}
-              aria-label={open ? 'Close navigation' : 'Open navigation'}
-              onClick={() => setOpen(!open)}
+              className="inline-flex h-9 w-9 items-center justify-center rounded-full border border-[#E2E8F0] bg-white text-[#0F172A]"
             >
-              {open ? <X size={22} /> : <Menu size={22} />}
+              {open ? <X size={18} /> : <Menu size={18} />}
             </button>
           </div>
         </div>
+
+        {/* Mobile Menu Drawer */}
+        {open && (
+          <nav
+            aria-label="Mobile navigation"
+            className="border-t border-[#E2E8F0] bg-white px-4 py-4 shadow-sm lg:hidden"
+          >
+            <div className="flex flex-col gap-1">
+              {publicNavLinks.map(item => {
+                const active = item.href === '/' ? path === '/' : path.startsWith(item.href);
+                return (
+                  <Link
+                    key={item.href}
+                    href={item.href}
+                    className={cn(
+                      'rounded-xl px-3.5 py-2.5 text-sm font-medium',
+                      active ? 'bg-[#EFF6FF] text-[#1D4ED8]' : 'text-[#334155] hover:bg-[#F8FAFC]'
+                    )}
+                  >
+                    {item.label}
+                  </Link>
+                );
+              })}
+              <Link
+                href="/assistant"
+                className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+              >
+                Voice Booking (Talk to Veya)
+              </Link>
+              <Link
+                href={verifiedPatient ? '/my' : '/verify'}
+                className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#334155] hover:bg-[#F8FAFC]"
+              >
+                {verifiedPatient ? 'My Clinic' : 'Patient Sign in (Email OTP)'}
+              </Link>
+              <Link
+                href="/staff/sign-in"
+                className="rounded-xl px-3.5 py-2.5 text-sm font-medium text-[#64748B] hover:bg-[#F8FAFC]"
+              >
+                Staff Workspace
+              </Link>
+            </div>
+          </nav>
+        )}
       </header>
-      <main className="patient-content" id="main-content">
+
+      <main id="main-content" className="flex-1">
         {children}
       </main>
-      <footer className="clinic-footer veya-footer">
-        <div>
-          <Brand />
-          <p>Clinic appointments and support</p>
-          {clinic?.demo && <span className="demo-tag">Fictional clinic demo</span>}
-        </div>
-        <div>
-          <strong>Clinic information</strong>
-          {clinic ? (
-            <>
-              <p>
-                <MapPin size={15} />
-                {clinic.address}
+
+      {/* Public Footer — Reference A Deep Navy Slate (#0B1220) */}
+      <footer className="no-print mt-16 bg-[#0B1220] text-[#CBD5E1]">
+        <div className="mx-auto w-full max-w-[1280px] px-4 py-14 sm:px-6 lg:px-8">
+          <div className="grid gap-10 md:grid-cols-2 lg:grid-cols-[1.3fr_0.8fr_0.8fr_1fr_1.15fr]">
+            <div>
+              <Brand inverted />
+              <p className="mt-4 max-w-xs text-sm leading-relaxed text-[#94A3B8]">
+                {clinic?.tagline || 'Patient-centric clinic appointments, voice booking, and tracked post-visit support.'}
               </p>
-              <p>
-                <Clock3 size={15} />
-                {clinic.hoursLabel}
+              <p className="mt-4 inline-flex items-center gap-1.5 rounded-full border border-white/10 bg-white/5 px-3 py-1 text-[11px] font-medium text-[#BAE6FD]">
+                {clinic?.demo ? 'Demo clinic configuration' : 'Clinic-configured portal'}
               </p>
-              <p>
-                <Phone size={15} />
-                {clinic.phone}
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-white">Quick links</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-[#94A3B8]">
+                <li><Link href="/" className="hover:text-white">Home</Link></li>
+                <li><Link href="/services" className="hover:text-white">Services</Link></li>
+                <li><Link href="/body-guide" className="hover:text-white">Body Guide</Link></li>
+                <li><Link href="/doctors" className="hover:text-white">Doctors</Link></li>
+                <li><Link href="/book" className="hover:text-white">Book Appointment</Link></li>
+                <li><Link href="/my" className="hover:text-white">Patient Portal</Link></li>
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-white">Departments</h3>
+              <ul className="mt-4 space-y-2.5 text-sm text-[#94A3B8]">
+                {specialties.length > 0 ? (
+                  specialties.map(s => (
+                    <li key={s}>
+                      <Link href={`/doctors?specialty=${encodeURIComponent(s)}`} className="hover:text-white">
+                        {s}
+                      </Link>
+                    </li>
+                  ))
+                ) : (
+                  <li className="text-[#64748B]">Configured by clinic</li>
+                )}
+              </ul>
+            </div>
+
+            <div>
+              <h3 className="text-xs font-semibold uppercase tracking-[0.08em] text-white">Contact</h3>
+              <ul className="mt-4 space-y-3 text-sm text-[#94A3B8]">
+                <li className="flex items-start gap-2">
+                  <MapPin size={15} className="mt-0.5 shrink-0 text-[#60A5FA]" />
+                  <span>{clinic?.address || 'Bengaluru, Karnataka'}</span>
+                </li>
+                <li className="flex items-center gap-2 tabular-nums">
+                  <Phone size={15} className="shrink-0 text-[#60A5FA]" />
+                  <span>{clinic?.phone || process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 5550 0123'}</span>
+                </li>
+                {clinic?.email && (
+                  <li className="flex items-center gap-2">
+                    <Mail size={15} className="shrink-0 text-[#60A5FA]" />
+                    <span>{clinic.email}</span>
+                  </li>
+                )}
+              </ul>
+            </div>
+
+            <div className="rounded-2xl border border-white/10 bg-[#111B2E] p-5">
+              <h3 className="flex items-center gap-2 text-xs font-semibold uppercase tracking-[0.08em] text-white">
+                <Clock3 size={14} className="text-[#60A5FA]" /> Opening hours
+              </h3>
+              <p className="mt-3 text-sm leading-relaxed text-[#CBD5E1]">
+                {clinic?.hoursLabel || 'See Clinic page for opening hours.'}
               </p>
-            </>
-          ) : (
-            <>
-              <p>
-                <Phone size={15} />
-                <span className="tabular-nums">
-                  {process.env.NEXT_PUBLIC_CLINIC_PHONE || '+91 80 5550 0123'}
-                </span>
+              <p className="mt-4 border-t border-white/10 pt-3 text-xs leading-relaxed text-amber-300">
+                Emergency in India: Call <strong>112</strong>. Appointments and requests are not emergency care.
               </p>
-              <p>
-                <Clock3 size={15} />
-                <Link href="/clinic" className="underline underline-offset-2 hover:text-[#0B0B0C]">
-                  View clinic hours &amp; location
-                </Link>
-              </p>
-            </>
-          )}
-        </div>
-        <div className="footer-links">
-          <Link href="/my">My profile</Link>
-          <Link href="/privacy">Privacy &amp; voice choices</Link>
-          <Link href="/help">Raise a request</Link>
-          <Link href="/staff/sign-in">
-            Staff workspace <ArrowUpRight size={14} />
-          </Link>
-        </div>
-        <div className="footer-bottom">
-          © {new Date().getFullYear()} Veya Clinic · For immediate emergency help in India, call 112.
+            </div>
+          </div>
+
+          <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-white/10 pt-6 text-xs text-[#64748B] sm:flex-row sm:items-center">
+            <p>© {new Date().getFullYear()} {clinic?.name || 'Veya Clinic'}. All clinic data is configured from the server.</p>
+            <div className="flex flex-wrap items-center gap-5">
+              <Link href="/privacy" className="hover:text-white">Privacy &amp; voice choices</Link>
+              <Link href="/help" className="hover:text-white">Support requests</Link>
+              <Link href="/staff/sign-in" className="inline-flex items-center gap-1 hover:text-white">
+                Staff workspace <ArrowUpRight size={13} />
+              </Link>
+            </div>
+          </div>
         </div>
       </footer>
     </div>
@@ -398,7 +710,7 @@ export function PageLoading({ variant = 'cards' }: { variant?: 'cards' | 'split'
       <Skeleton className="mb-8 h-4 w-80 max-w-full rounded-lg" />
       <div className="grid gap-4 md:grid-cols-3">
         {[1, 2, 3].map(item => (
-          <Skeleton key={item} className="h-44 w-full rounded-xl" />
+          <Skeleton key={item} className="h-44 w-full rounded-2xl" />
         ))}
       </div>
     </div>
@@ -426,7 +738,7 @@ export function ErrorBox({
         )}
         {showSupport && (
           <>
-            <Link href="/help" className="text-xs font-semibold text-[#0B0B0C] underline underline-offset-2 hover:text-[#3F3E3B]">
+            <Link href="/help" className="text-xs font-semibold text-[#1D4ED8] underline underline-offset-2 hover:text-[#1E40AF]">
               Raise a request
             </Link>
             <span className="tabular-nums text-xs text-slate-600">

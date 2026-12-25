@@ -1,5 +1,5 @@
 import type { Metadata } from 'next';
-import { Inter, Space_Grotesk, JetBrains_Mono } from 'next/font/google';
+import { Inter, Plus_Jakarta_Sans, JetBrains_Mono } from 'next/font/google';
 import { CuraProvider, CuraShell } from '@/components/cura/provider';
 import { BackendStatusProvider } from '@/components/backend-status-provider';
 import './globals.css';
@@ -15,9 +15,9 @@ const inter = Inter({
   display: 'swap',
 });
 
-const spaceGrotesk = Space_Grotesk({
+const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ['latin'],
-  weight: ['400', '500', '600', '700'],
+  weight: ['400', '500', '600', '700', '800'],
   variable: '--font-app-display',
   display: 'swap',
 });
@@ -30,9 +30,9 @@ const jetbrainsMono = JetBrains_Mono({
 });
 
 export const metadata: Metadata = {
-  title: 'Veya — Calm voice-first clinic appointments',
+  title: 'Veya — Clinic appointments & voice booking',
   description:
-    'Book a clinic visit by voice in Hindi, Hinglish, or English, or pick a live slot directly with our physicians in Indiranagar.',
+    'Discover clinic services and doctors, explore health topics by body area, and book by form or live voice in Hindi, Hinglish, or English.',
 };
 
 export default function RootLayout({
@@ -41,7 +41,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
+    <html lang="en" className={`${inter.variable} ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}>
       <body>
         <BackendStatusProvider>
           <CuraProvider>
