@@ -27,8 +27,9 @@ import {
   Home,
   AudioLines,
   ShieldCheck,
-  Building2,
   MessageSquare,
+  Bell,
+  History,
 } from 'lucide-react';
 import { api, Actor, Clinic } from '@/api/clinic';
 import { AppShell } from '@/components/app-shell';
@@ -282,7 +283,7 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
                   Demo mode
                 </span>
               )}
-              {actor?.role === 'reception' && path !== '/staff' && (
+              {actor?.role === 'reception' && path !== '/staff' && path !== '/staff/appointments' && (
                 <Link
                   href="/staff/appointments/new"
                   className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
@@ -304,13 +305,16 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
       { href: '/my', label: 'Overview', icon: Home },
       { href: '/my/appointments', label: 'Appointments', icon: CalendarDays },
       { href: '/my/requests', label: 'Requests', icon: MessageSquare },
-      { href: '/body-guide', label: 'Body Guide', icon: HeartPulse },
+      { href: '/my/body-map', label: 'Body Map', icon: HeartPulse },
+      { href: '/my/health-history', label: 'Health History', icon: History },
+      { href: '/my/doctors', label: 'My Doctors', icon: Stethoscope },
     ];
     const patientCareLinks = [
+      { href: '/my/notifications', label: 'Alerts', icon: Bell },
+      { href: '/my/profile', label: 'Profile', icon: UserRound },
+      { href: '/my/privacy', label: 'Privacy', icon: ShieldCheck },
       { href: '/book', label: 'Book a visit', icon: CalendarDays },
       { href: '/assistant', label: 'Talk to Veya', icon: AudioLines },
-      { href: '/clinic', label: 'Clinic info', icon: Building2 },
-      { href: '/privacy', label: 'Privacy', icon: ShieldCheck },
     ];
     const verifiedPatient = actor?.kind === 'patient';
 
@@ -327,7 +331,7 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
         </a>
 
         {/* Left Reference B Sidebar (desktop) */}
-        <aside className="no-print hidden w-[236px] shrink-0 flex-col border-r border-[#E2E8F0] bg-white/95 backdrop-blur lg:flex">
+        <aside className="no-print sticky top-0 hidden h-screen w-[236px] shrink-0 flex-col overflow-y-auto border-r border-[#E2E8F0] bg-white/95 backdrop-blur lg:flex">
           <div className="px-5 pt-5 pb-4">
             <Brand />
             <div className="mt-4 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5">
@@ -374,16 +378,24 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
                 Care
               </p>
               <div className="mt-1.5 space-y-1">
-                {patientCareLinks.map(({ href, label: linkLabel, icon: Icon }) => (
-                  <Link
-                    key={href}
-                    href={href}
-                    className="flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium text-[#475569] transition hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-                  >
-                    <Icon size={16} aria-hidden="true" />
-                    <span>{linkLabel}</span>
-                  </Link>
-                ))}
+                {patientCareLinks.map(({ href, label: linkLabel, icon: Icon }) => {
+                  const active = path.startsWith(href);
+                  return (
+                    <Link
+                      key={href}
+                      href={href}
+                      className={cn(
+                        'flex items-center gap-2.5 rounded-xl px-3 py-2 text-sm font-medium transition',
+                        active
+                          ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                          : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+                      )}
+                    >
+                      <Icon size={16} aria-hidden="true" />
+                      <span>{linkLabel}</span>
+                    </Link>
+                  );
+                })}
               </div>
             </div>
           </nav>

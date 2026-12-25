@@ -6,6 +6,7 @@ import { Actor, ClinicError, ClinicConfig } from '../../services/clinic/types';
 import { env } from '../../config/env';
 import { conversationalBookingTurn } from '../../services/clinic/conversation';
 import { createPatientGrantRouter } from '../../services/clinic/patient-grants';
+import { createCompanionRouter } from '../../services/clinic/companion.routes';
 const text = (max = 500) => z.string().trim().max(max);
 const id = text(100).min(1);
 const key = text(100).min(8);
@@ -64,6 +65,7 @@ export function createClinicRouter(service: ClinicService = clinicService, auth:
         return conversationalBookingTurn(service, actor, input.draftId, input.version, input.text);
     }));
     router.use('/patients', createPatientGrantRouter(service, auth));
+    router.use('/companion', createCompanionRouter(service, auth));
     router.get('/config', async (_req, res, next) => { try {
         res.json({ success: true, data: await service.config() });
     }

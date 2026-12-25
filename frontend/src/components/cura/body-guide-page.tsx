@@ -11,119 +11,8 @@ import {
   Stethoscope,
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
+import { AREA_META, metaForTag } from './body-areas';
 import { ErrorBox, PageLoading, useClinic } from './provider';
-
-interface AreaMeta {
-  tag: string;
-  view: 'front' | 'back' | 'both' | 'list';
-  cx?: number;
-  cy?: number;
-  note: string;
-  suggestedSpecialties: string[];
-}
-
-// Deliberate educational intake groupings mapped to Veya's 13 clinic bodyAreas tags.
-// Not anatomical diagnoses or organ locations.
-const AREA_META: AreaMeta[] = [
-  {
-    tag: 'Head / face',
-    view: 'front',
-    cx: 120,
-    cy: 48,
-    note: 'General intake grouping for head or facial concerns you want to discuss with a clinician.',
-    suggestedSpecialties: ['Family medicine', 'Internal medicine'],
-  },
-  {
-    tag: 'Eyes',
-    view: 'front',
-    cx: 109,
-    cy: 56,
-    note: 'General intake grouping for eye-related concerns. Ask reception if a specialist referral is needed.',
-    suggestedSpecialties: ['Family medicine'],
-  },
-  {
-    tag: 'Ear / nose / throat',
-    view: 'front',
-    cx: 132,
-    cy: 64,
-    note: 'Intake grouping for ear, nose, sinus, or throat topics you would like evaluated in person.',
-    suggestedSpecialties: ['Family medicine', 'Internal medicine'],
-  },
-  {
-    tag: 'Teeth / mouth',
-    view: 'front',
-    cx: 120,
-    cy: 74,
-    note: 'Intake grouping for mouth or dental topics. Check with reception for dental availability.',
-    suggestedSpecialties: ['Family medicine'],
-  },
-  {
-    tag: 'Chest',
-    view: 'front',
-    cx: 120,
-    cy: 128,
-    note: 'Intake grouping only. For sudden chest pain or breathing difficulty, call 112 immediately instead of booking.',
-    suggestedSpecialties: ['Internal medicine', 'Family medicine'],
-  },
-  {
-    tag: 'Abdomen',
-    view: 'front',
-    cx: 120,
-    cy: 184,
-    note: 'Intake grouping for digestive or abdominal concerns you plan to share with your doctor.',
-    suggestedSpecialties: ['Internal medicine', 'Family medicine'],
-  },
-  {
-    tag: 'Back / neck',
-    view: 'back',
-    cx: 120,
-    cy: 136,
-    note: 'Intake grouping for upper, mid, lower back, or neck discomfort and mobility questions.',
-    suggestedSpecialties: ['Orthopaedics', 'Family medicine'],
-  },
-  {
-    tag: 'Shoulder / arm / hand',
-    view: 'both',
-    cx: 74,
-    cy: 136,
-    note: 'Intake grouping for shoulder, arm, elbow, wrist, or hand concerns — side details stay editable.',
-    suggestedSpecialties: ['Orthopaedics', 'Family medicine'],
-  },
-  {
-    tag: 'Knee / leg',
-    view: 'both',
-    cx: 100,
-    cy: 292,
-    note: 'Intake grouping for knee, thigh, or lower-leg concerns — record left or right side during booking.',
-    suggestedSpecialties: ['Orthopaedics', 'Family medicine'],
-  },
-  {
-    tag: 'Hip / foot',
-    view: 'both',
-    cx: 140,
-    cy: 230,
-    note: 'Intake grouping for hip, ankle, or foot movement and comfort topics.',
-    suggestedSpecialties: ['Orthopaedics', 'Family medicine'],
-  },
-  {
-    tag: 'Skin / hair',
-    view: 'list',
-    note: 'Non-localized intake grouping for skin, rash, or hair topics across any area.',
-    suggestedSpecialties: ['Family medicine', 'Internal medicine'],
-  },
-  {
-    tag: 'General / multiple areas',
-    view: 'list',
-    note: 'Choose this when a concern spans multiple regions or feels general (such as fatigue or fever).',
-    suggestedSpecialties: ['Family medicine', 'Internal medicine'],
-  },
-  {
-    tag: 'Unsure',
-    view: 'list',
-    note: 'Choose this anytime you prefer not to tag an area or want help deciding during your consultation.',
-    suggestedSpecialties: ['Family medicine'],
-  },
-];
 
 export function BodyGuidePage() {
   const { clinic, loading, error, refresh } = useClinic();
@@ -134,15 +23,9 @@ export function BodyGuidePage() {
   const allowedTags = clinic?.bodyAreas ?? AREA_META.map(a => a.tag);
   const availableAreas = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return allowedTags.map(tag => {
-      const meta = AREA_META.find(m => m.tag === tag) || {
-        tag,
-        view: 'list' as const,
-        note: 'Patient-reported intake grouping configured by the clinic.',
-        suggestedSpecialties: ['Family medicine'],
-      };
-      return meta;
-    }).filter(item => !q || item.tag.toLowerCase().includes(q) || item.note.toLowerCase().includes(q));
+    return allowedTags
+      .map(metaForTag)
+      .filter(item => !q || item.tag.toLowerCase().includes(q) || item.note.toLowerCase().includes(q));
   }, [allowedTags, search]);
 
   if (loading) return <PageLoading variant="split" />;

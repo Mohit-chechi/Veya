@@ -289,7 +289,7 @@ Several items listed as open in [MASTER_WORK_PLAN.md](docs/MASTER_WORK_PLAN.md) 
 
 **Hard prerequisite (V2 Entry Gate):** Replace the single-document 8 MiB `ClinicLedger` (**TD-11**) with normalized MongoDB collections + **one shared `MongoClient`** + **MongoDB transactions** using **15-minute slot-lock buckets covering every overlapping interval** (`doctorId + slotBucketStart`) for both fresh booking and rescheduling — e.g., a 30-minute consultation MUST atomically reserve **two** consecutive 15-minute buckets (`[t, t+15m)` and `[t+15m, t+30m)`), a 45-minute visit reserves three, etc., not only the starting bucket — while cancellation/failed reschedule cleanly releases unused buckets so cancelled slots remain re-bookable. Add TTL indexes on `drafts`, `operation_receipts`, and `audit_events`, and split `GET` view-audit logging to append-only events.
 
-Once the DB split is live and verified, V2 adds a **lightweight, patient-reported companion** (still **zero** clinician EMR authoring, **zero** prescriptions, **zero** medical document storage):
+Once the DB split is live and verified (**CLEARED via `TD-11` / `2f39c7e`**), V2 adds a **lightweight, patient-reported companion** (**BUILT & VERIFIED**; still **zero** clinician EMR authoring, **zero** prescriptions, **zero** medical document storage):
 
 | V2 Route / Module | Scope & Data Model | Safety Boundary |
 |---|---|---|
