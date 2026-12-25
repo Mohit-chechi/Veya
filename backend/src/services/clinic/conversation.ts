@@ -50,12 +50,60 @@ export const REQUEST_CONVERSATION_TOOLS: FunctionDeclaration[] = [...commonTools
     { name: 'request_status', description: 'Look up a ticket belonging to the verified patient using its reference. Report actual public status and next action only.', parameters: object({ reference: string }, ['reference']) },
 ];
 
+function compactClinic(clinic: Awaited<ReturnType<ClinicService['config']>>) {
+    return {
+        name: clinic.name,
+        address: clinic.address,
+        phone: clinic.phone,
+        hoursLabel: clinic.hoursLabel,
+        timezone: clinic.timezone,
+        bookingWindowDays: clinic.bookingWindowDays,
+        cancellationHours: clinic.cancellationHours,
+        responseHours: clinic.responseHours,
+        languages: clinic.languages,
+        doctors: clinic.doctors
+            .filter(d => d.active)
+            .map(d => ({
+                id: d.id,
+                name: d.name,
+                specialty: d.specialty,
+                languages: d.languages,
+                fees: d.fees,
+                durations: d.durations,
+                days: d.days,
+                hours: d.hours,
+            })),
+        holidays: clinic.holidays.slice(0, 20),
+        immediateHelp: clinic.immediateHelp,
+    };
+}
+
+function compactDraft(draft: BookingDraft) {
+    return {
+        id: draft.id,
+        version: draft.version,
+        doctorId: draft.doctorId,
+        visitType: draft.visitType,
+        date: draft.date,
+        slot: draft.slot,
+        patientId: draft.patientId,
+        patientName: draft.patientName,
+        ...(draft.patientAge !== undefined ? { patientAge: draft.patientAge } : {}),
+        ...(draft.ageSkipped ? { ageSkipped: true } : {}),
+        ...(draft.concern ? { concern: draft.concern } : {}),
+        ...(draft.bodyAreas.length ? { bodyAreas: draft.bodyAreas } : {}),
+        intakeApproved: draft.intakeApproved,
+        ...(draft.immediateHelpPaused ? { immediateHelpPaused: true } : {}),
+        hasReview: Boolean(draft.review),
+    };
+}
+
 export async function conversationInstruction(service: ClinicService, actor: Actor, draftId: string, mode: ConversationMode) {
     const clinic = await service.config();
     const draft = await service.draft(actor, draftId);
     return `You are Veya, a warm, capable clinic assistant, not a questionnaire or a script reader. This is ${mode === 'appointment' ? 'APPOINTMENT BOOKING ONLY' : 'SERVICE ISSUES AND TICKETS ONLY'}. Be conversational and attentive: answer the actual question first, remember what the patient already said, accept corrections, and ask at most ONE short question only if needed. Usually speak 1–2 short sentences; never recite a checklist or tool names. Match the patient's Hindi, Hinglish or English, and switch immediately when asked. Do not repeatedly say “noted”, “updated your choices”, or “anything else”. No fake thinking or invented progress. You can be interrupted.
 ${mode === 'appointment' ? `Collect patient name, preferred listed doctor or specialty, date and time in ANY order. Save all details supplied in one utterance, not just the current step. New consultation is the default unless they say follow-up; don't force a visit-type question. Age and doctor note are optional: ask age once at most if convenient, accept “skip”, and never block a ready booking. If they already gave a date or time, look it up immediately. Explain listed doctor specialties as scheduling options, not a diagnosis, and let the patient choose. Remember numbered time options; “the second one”, “earliest”, “after five”, and corrections should work by voice. Only select a genuine available time. If no match, give two or three real alternatives and one question. Once patient, chosen doctor and time are ready, call review_booking without requiring clicks. Read the server review accurately, including fee, then ask “Shall I confirm it?” Await a separate explicit confirmation and call confirm_action. Say confirmed ONLY if it returns saved. Never interpret an acknowledgement like “okay” as booking consent. Note-sharing requires explicit patient permission.` : `Listen to dissatisfaction with empathy, without defending the clinic or asking them to repeat their story. Acknowledge the specific issue briefly, capture a faithful summary with update_request, and choose the right team. Ask one useful clarification only when the issue is genuinely unclear. Ask what would help resolve it once at most; “skip” is fine. Never require a booking reference, amount, or desired outcome. If the patient gives an authorized visit reference, link it; don't guess a visit. Separate clinical callbacks from billing or service complaints. Read back the issue and team using review_request, then get a separate explicit confirmation with confirm_action before submitting. A received ticket is NOT a resolved issue, a refund or a guaranteed callback. Use request_status for progress questions. Do not book an appointment in this mode; offer the separate appointment screen.`}
-Tools are the only authority for facts, actions and state. Before acting, use clinic_context if you need current details. Never manufacture IDs, doctors, availability, references, policies, refunds or success. If a tool fails, explain briefly and offer the next useful action. Manual edits and server revisions win. Account verification may require browser interaction; never ask the patient to read out passwords or codes. Stay within clinic scheduling/support: no diagnosis, treatment, medicine suggestions, report interpretation or reassurance that waiting is safe. Possible emergency: stop routine work and say ${clinic.immediateHelp}. For clinical questions offer a private clinical callback rather than refusing all help. Use select_patient to select a collected guest name after verification. Never discard collected guest details. Guest choices can be collected but saving requires verified identity. Raw audio and full conversation are not stored. Clinic date: ${clinicDate()}, timezone Asia/Kolkata. Approved information: ${JSON.stringify(clinic)}. Current booking anchor: ${JSON.stringify(draft)}. This is an AI assistant, not a clinician.`;
+Tools are the only authority for facts, actions and state. Call clinic_context for FAQs, body-area tags, or fresh details. Never manufacture IDs, doctors, availability, references, policies, refunds or success. If a tool fails, explain briefly and offer the next useful action. Manual edits and server revisions win. Account verification may require browser interaction; never ask the patient to read out passwords or codes. Stay within clinic scheduling/support: no diagnosis, treatment, medicine suggestions, report interpretation or reassurance that waiting is safe. Possible emergency: stop routine work and say ${clinic.immediateHelp}. For clinical questions offer a private clinical callback rather than refusing all help. Use select_patient to select a collected guest name after verification. Never discard collected guest details. Guest choices can be collected but saving requires verified identity. Raw audio and full conversation are not stored. Clinic date: ${clinicDate()}, timezone Asia/Kolkata. Clinic summary: ${JSON.stringify(compactClinic(clinic))}. Initial draft: ${JSON.stringify(compactDraft(draft))}. This is an AI assistant, not a clinician.`;
 }
 
 function requestSubmission(intake: RequestIntake) {
@@ -115,7 +163,21 @@ export class ClinicConversation {
         }
         const allowed = this.mode === 'appointment' ? APPOINTMENT_CONVERSATION_TOOLS : REQUEST_CONVERSATION_TOOLS;
         if (!allowed.some(tool => tool.name === name)) throw new ClinicError(400, 'WRONG_FLOW', 'Appointments and support tickets use separate conversations.');
-        if (name === 'clinic_context') return { status: 'available', clinic: await this.service.config(), draft, patients: this.actor.kind === 'patient' ? await this.service.patients(this.actor) : [], ...(this.mode === 'request' ? { request: this.request, appointments: this.actor.kind === 'patient' ? await this.service.appointments(this.actor) : [] } : {}) };
+        if (name === 'clinic_context') {
+            const clinic = await this.service.config();
+            return {
+                status: 'available',
+                clinic: { ...compactClinic(clinic), bodyAreas: clinic.bodyAreas, faqs: clinic.faqs },
+                draft: compactDraft(draft),
+                patients: this.actor.kind === 'patient' ? await this.service.patients(this.actor) : [],
+                ...(this.mode === 'request'
+                    ? {
+                          request: this.request,
+                          appointments: this.actor.kind === 'patient' ? await this.service.appointments(this.actor) : [],
+                      }
+                    : {}),
+            };
+        }
         if (draft.version !== expectedVersion) throw new ClinicError(409, 'DRAFT_CHANGED', 'A newer edit is kept. Read the current details before changing them.');
         if (name === 'open_sign_in') { if (this.actor.kind === 'guest') this.emit({ type: 'clinic.sign_in' }); return { status: this.actor.kind === 'guest' ? 'needs_verification' : 'verified' }; }
         if (name === 'select_patient') {
