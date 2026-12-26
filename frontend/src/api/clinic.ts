@@ -28,6 +28,7 @@ export interface Doctor {
         end: string;
     }[];
     active: boolean;
+    demo?: boolean;
 }
 export interface Clinic {
     id: string;
@@ -88,6 +89,79 @@ export interface Patient {
     id: string;
     name: string;
     contact?: string;
+    createdAt?: string;
+    visitCount?: number;
+    lastVisitDate?: string;
+    nextVisitDate?: string;
+    openRequestsCount?: number;
+}
+export interface DoctorWorkload {
+    doctorId: string;
+    name: string;
+    initials: string;
+    specialty: string;
+    color: string;
+    active: boolean;
+    workingToday: boolean;
+    hoursLabel: string;
+    totalVisits: number;
+    confirmed: number;
+    arrived: number;
+    inConsultation: number;
+    completed: number;
+}
+export interface StaffOverview {
+    date: string;
+    refreshedAt: string;
+    demo: boolean;
+    role: Role;
+    counts: {
+        visitsToday: number;
+        confirmed: number;
+        arrived: number;
+        inConsultation: number;
+        completed: number;
+        cancelled: number;
+        noShow: number;
+        arrivingNext60m: number;
+        overdueConfirmed: number;
+        openRequests: number;
+        unassignedRequests: number;
+        waitingClinic: number;
+        totalOpenBacklog: number;
+        overdueBacklog72h: number;
+    };
+    arrivingSoon: Appointment[];
+    overdueConfirmed: Appointment[];
+    doctorWorkload: DoctorWorkload[];
+    sevenDayTrend: { date: string; appointments: number; requests: number }[];
+    recentActivity: { id: string; type: string; at: string; recordId?: string; category?: string; reason?: string; doctorId?: string }[];
+}
+export interface StaffAccountSummary {
+    id: string;
+    email: string;
+    name: string;
+    role: Role;
+    doctorId?: string;
+    status: 'active' | 'inactive';
+    source: 'managed' | 'env' | 'demo';
+    createdAt?: string;
+    updatedAt?: string;
+    permissions: string[];
+    workloadToday?: DoctorWorkload;
+}
+export interface StaffDirectoryResponse {
+    stats: {
+        total: number;
+        active: number;
+        inactive: number;
+        managed: number;
+        doctorsActive: number;
+        doctorsWorkingToday: number;
+    };
+    accounts: StaffAccountSummary[];
+    doctors: DoctorWorkload[];
+    currentActorId: string;
 }
 export interface Appointment {
     id: string;

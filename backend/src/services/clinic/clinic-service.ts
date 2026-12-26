@@ -18,7 +18,26 @@ function appointmentAccess(l: ClinicLedger, actor: Actor, id: string): Appointme
     if (actor.role === 'clinical' && actor.doctorId !== a.doctorId)
         throw new ClinicError(404, 'NOT_FOUND', 'Appointment not found.');
 } return a; }
-export function appointmentView(a: Appointment, actor: Actor) { return actor.kind === 'staff' && actor.role !== 'clinical' ? { ...a, concern: '', bodyAreas: [], intakeApproved: false } : { ...a, concern: a.intakeApproved ? a.concern : '', bodyAreas: a.intakeApproved ? a.bodyAreas : [] }; }
+export function appointmentView(a: Appointment, actor: Actor) {
+    if (actor.kind === 'staff' && actor.role !== 'clinical') {
+        return {
+            ...a,
+            ...(actor.role !== 'reception' ? { contact: '' } : {}),
+            concern: '',
+            bodyAreas: [],
+            intakeApproved: false,
+        };
+    }
+    if (actor.kind === 'staff' && actor.role === 'clinical') {
+        return {
+            ...a,
+            contact: '',
+            concern: a.intakeApproved ? a.concern : '',
+            bodyAreas: a.intakeApproved ? a.bodyAreas : [],
+        };
+    }
+    return { ...a, concern: a.intakeApproved ? a.concern : '', bodyAreas: a.intakeApproved ? a.bodyAreas : [] };
+}
 export function slotsFor(l: ClinicLedger, doctorId: string, date: string, type: VisitType, excludeId?: string): Slot[] {
     const doctor = l.config.doctors.find(d => d.id === doctorId && d.active);
     if (!doctor || !validDate(date))
@@ -94,9 +113,45 @@ export class ClinicService {
             if (first) return first;
         }
     }
-    async patients(actor: Actor, search = '') { if (actor.kind === 'guest')
-        throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify your identity to open patient records.'); const l = await this.store.read(); scoped(actor); if (actor.kind === 'staff')
-        staff(actor, ['reception', 'clinical', 'manager', 'records']); const assigned = new Set(l.appointments.filter(a => a.doctorId === actor.doctorId).map(a => a.patientId)); return l.patients.filter(p => actor.kind === 'staff' ? actor.role !== 'clinical' || assigned.has(p.id) : p.grantActorIds.includes(actor.id)).filter(p => `${p.name} ${p.id}`.toLowerCase().includes(search.toLowerCase())).map(p => ({ id: p.id, name: p.name, ...(actor.kind === 'staff' && actor.role === 'reception' ? { contact: p.contact } : {}) })); }
+    async patients(actor: Actor, search = '') {
+        if (actor.kind === 'guest')
+            throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify your identity to open patient records.');
+        const l = await this.store.read();
+        scoped(actor);
+        if (actor.kind === 'staff')
+            staff(actor, ['reception', 'clinical', 'manager', 'records']);
+        const nowIso = now();
+        const assigned = new Set(l.appointments.filter(a => a.doctorId === actor.doctorId).map(a => a.patientId));
+        return l.patients
+            .filter(p => (actor.kind === 'staff' ? actor.role !== 'clinical' || assigned.has(p.id) : p.grantActorIds.includes(actor.id)))
+            .filter(p => `${p.name} ${p.id} ${actor.kind === 'staff' && actor.role === 'reception' ? p.contact : ''}`.toLowerCase().includes(search.toLowerCase()))
+            .map(p => {
+                const scopedVisits = actor.role === 'records'
+                    ? []
+                    : l.appointments.filter(
+                        a => a.patientId === p.id && (actor.kind !== 'staff' || actor.role !== 'clinical' || a.doctorId === actor.doctorId)
+                    );
+                const pastVisits = scopedVisits
+                    .filter(a => a.start < nowIso && a.status !== 'cancelled')
+                    .sort((a, b) => b.start.localeCompare(a.start));
+                const futureVisits = scopedVisits
+                    .filter(a => a.start >= nowIso && a.status === 'confirmed')
+                    .sort((a, b) => a.start.localeCompare(b.start));
+                const openRequestsCount = l.requests.filter(
+                    r => r.patientId === p.id && canAccessRequest(l, actor, r) && !['resolved', 'completed'].includes(r.status)
+                ).length;
+                return {
+                    id: p.id,
+                    name: p.name,
+                    ...(actor.kind === 'staff' && actor.role === 'reception' ? { contact: p.contact } : {}),
+                    createdAt: p.createdAt,
+                    visitCount: scopedVisits.length,
+                    ...(pastVisits[0] ? { lastVisitDate: pastVisits[0].start } : {}),
+                    ...(futureVisits[0] ? { nextVisitDate: futureVisits[0].start } : {}),
+                    openRequestsCount,
+                };
+            });
+    }
     async createPatient(actor: Actor, name: string, contact?: string) { scoped(actor); if (actor.kind === 'guest')
         throw new ClinicError(401, 'NEEDS_VERIFICATION', 'Verify your contact before adding a patient.'); if (actor.kind === 'staff')
         staff(actor, ['reception']); return mutateLedger(this.store, l => { const p: Patient = { id: randomUUID(), clinicId: actor.clinicId, name, contact: actor.kind === 'patient' ? actor.contact || '' : contact || '', grantActorIds: actor.kind === 'patient' ? [actor.id] : [], createdBy: actor.id, createdAt: now(), demo: l.config.demo }; l.patients.push(p); return p; }); }
@@ -266,6 +321,8 @@ export class ClinicService {
                     a.status = 'cancelled';
                 else {
                     const targetDoctor = details.doctorId || a.doctorId;
+                    if (actor.kind === 'staff' && actor.role === 'clinical' && targetDoctor !== actor.doctorId)
+                        throw new ClinicError(403, 'FORBIDDEN', 'Clinical staff can reschedule only within their own schedule.');
                     const targetDate = details.date || a.date;
                     const slot = slotsFor(l, targetDoctor, targetDate, a.visitType, a.id).find(s => s.start === details.slot);
                     if (!slot)
@@ -358,8 +415,11 @@ export class ClinicService {
                 event(l, actor, 'request_reopened', { recordId: id, category: r.category });
             }
             if (data.assign) {
+                if (['resolved', 'completed'].includes(r.status))
+                    throw new ClinicError(409, 'ALREADY_CLOSED', 'Reopen this request before reassigning it.');
                 r.ownerId = actor.id;
-                r.status = 'assigned';
+                if (r.status === 'received')
+                    r.status = 'assigned';
             }
             if (data.status) {
                 const clinical: RequestStatus[] = ['assigned', 'contact_attempted', 'waiting_clinic', 'completed'];
@@ -416,13 +476,121 @@ export class ClinicService {
             requests,
         };
     }
-    async recordView(actor: Actor, id: string) {
+    async recordView(actor: Actor, id: string, onlyAppendOnly = false) {
         const entry = { id: randomUUID(), at: now(), actorId: actor.id, type: 'record_viewed', recordId: id };
         if (this.store.appendAuditEvent) {
             await this.store.appendAuditEvent(entry);
             return;
         }
+        if (onlyAppendOnly) return;
         return mutateLedger(this.store, l => { l.events.push(entry); });
+    }
+    async overview(actor: Actor, targetDate?: string) {
+        if (actor.kind !== 'staff' || !actor.role)
+            throw new ClinicError(403, 'FORBIDDEN', 'Staff access required.');
+        const l = await this.store.read();
+        const date = targetDate && validDate(targetDate) ? targetDate : clinicDate();
+        const nowMs = Date.now();
+        const sixtyMinMs = nowMs + 60 * 60 * 1000;
+        const canSeeCalendar = ['reception', 'clinical', 'manager'].includes(actor.role);
+        const dayAppointments = canSeeCalendar
+            ? l.appointments
+                  .filter(a => a.date === date && (actor.role !== 'clinical' || a.doctorId === actor.doctorId))
+                  .sort((a, b) => a.start.localeCompare(b.start))
+            : [];
+        const allOpenRequests = l.requests.filter(
+            r => canAccessRequest(l, actor, r) && !['resolved', 'completed'].includes(r.status)
+        );
+        const arrivingSoon = dayAppointments
+            .filter(a => {
+                const startMs = Date.parse(a.start);
+                return a.status === 'confirmed' && startMs >= nowMs && startMs <= sixtyMinMs;
+            })
+            .map(a => appointmentView(a, actor));
+        const overdueConfirmed = dayAppointments
+            .filter(a => a.status === 'confirmed' && Date.parse(a.end) < nowMs)
+            .map(a => appointmentView(a, actor));
+        const dow = new Date(`${date}T12:00:00Z`).getUTCDay();
+        const isHoliday = l.config.holidays.includes(date);
+        const doctorWorkload = canSeeCalendar
+            ? l.config.doctors
+                  .filter(d => actor.role !== 'clinical' || d.id === actor.doctorId)
+                  .map(d => {
+                      const docVisits = dayAppointments.filter(a => a.doctorId === d.id);
+                      const workingToday = d.active && !isHoliday && d.days.includes(dow);
+                      return {
+                          doctorId: d.id,
+                          name: d.name,
+                          initials: d.initials,
+                          specialty: d.specialty,
+                          color: d.color,
+                          active: d.active,
+                          workingToday,
+                          hoursLabel: workingToday ? d.hours.map(h => `${h.start}–${h.end}`).join(', ') : isHoliday ? 'Clinic holiday' : d.active ? 'Day off' : 'Inactive',
+                          totalVisits: docVisits.length,
+                          confirmed: docVisits.filter(a => a.status === 'confirmed').length,
+                          arrived: docVisits.filter(a => a.status === 'arrived').length,
+                          inConsultation: docVisits.filter(a => a.status === 'in_consultation').length,
+                          completed: docVisits.filter(a => a.status === 'completed').length,
+                      };
+                  })
+            : [];
+        const sevenDayTrend = ['manager', 'reception'].includes(actor.role)
+            ? Array.from({ length: 7 }, (_, i) => {
+                  const d = addDays(date, i - 6);
+                  const visits = l.appointments.filter(a => a.date === d && a.status !== 'cancelled').length;
+                  const reqs = l.requests.filter(
+                      r => canAccessRequest(l, actor, r) && clinicDate(new Date(r.createdAt)) === d
+                  ).length;
+                  return { date: d, appointments: visits, requests: reqs };
+              })
+            : [];
+        const recentActivity =
+            actor.role === 'manager'
+                ? [...l.events]
+                      .filter(e => !e.category || ['scheduling', 'billing', 'complaint'].includes(e.category))
+                      .sort((a, b) => b.at.localeCompare(a.at))
+                      .slice(0, 12)
+                      .map(({ actorId: _actor, ...rest }) => rest)
+                : allOpenRequests
+                      .slice()
+                      .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+                      .slice(0, 8)
+                      .map(r => ({
+                          id: r.id,
+                          type: r.status,
+                          at: r.updatedAt,
+                          recordId: r.reference,
+                          category: r.category,
+                          reason: r.nextAction,
+                      }));
+        return {
+            date,
+            refreshedAt: now(),
+            demo: l.config.demo,
+            role: actor.role,
+            counts: {
+                visitsToday: dayAppointments.length,
+                confirmed: dayAppointments.filter(a => a.status === 'confirmed').length,
+                arrived: dayAppointments.filter(a => a.status === 'arrived').length,
+                inConsultation: dayAppointments.filter(a => a.status === 'in_consultation').length,
+                completed: dayAppointments.filter(a => a.status === 'completed').length,
+                cancelled: dayAppointments.filter(a => a.status === 'cancelled').length,
+                noShow: dayAppointments.filter(a => a.status === 'no_show').length,
+                arrivingNext60m: arrivingSoon.length,
+                overdueConfirmed: overdueConfirmed.length,
+                openRequests: allOpenRequests.length,
+                unassignedRequests: allOpenRequests.filter(r => !r.ownerId).length,
+                waitingClinic: allOpenRequests.filter(r => r.status === 'waiting_clinic').length,
+                totalOpenBacklog: allOpenRequests.length,
+                overdueBacklog72h: allOpenRequests.filter(r => nowMs - Date.parse(r.createdAt) >= 72 * 3600000).length,
+            },
+            arrivingSoon,
+            overdueConfirmed,
+            doctorWorkload,
+            sevenDayTrend,
+            recentActivity,
+        };
     }
     async analytics(actor: Actor, filter: Record<string, string> = {}) {
         staff(actor, ['manager']);
@@ -432,6 +600,7 @@ export class ClinicService {
         const appointments = l.appointments.filter(a => a.date >= from && a.date <= to && (!filter.doctorId || a.doctorId === filter.doctorId) && (!filter.source || a.source === filter.source) && (!filter.visitType || a.visitType === filter.visitType));
         const outcome = appointments.filter(a => ['completed', 'no_show'].includes(a.status) && a.end < now());
         const requests = l.requests.filter(r => ['scheduling', 'billing', 'complaint'].includes(r.category)).filter(r => clinicDate(new Date(r.createdAt)) >= from && clinicDate(new Date(r.createdAt)) <= to && (!filter.category || r.category === filter.category));
+        const totalOpenBacklog = l.requests.filter(r => ['scheduling', 'billing', 'complaint'].includes(r.category) && !['resolved', 'completed'].includes(r.status)).length;
         const permittedEvents = l.events.filter(e => !e.category || ['scheduling', 'billing', 'complaint'].includes(e.category));
         const events = permittedEvents.filter(e => clinicDate(new Date(e.at)) >= from && clinicDate(new Date(e.at)) <= to && (!filter.doctorId || e.doctorId === filter.doctorId));
         const groups = <T>(rows: T[], field: (r: T) => string) => [...new Set(rows.map(field))].map(key => ({ key, count: rows.filter(r => field(r) === key).length }));
@@ -439,7 +608,7 @@ export class ClinicService {
         const backlogAge = groups(requests.filter(r => !['resolved', 'completed'].includes(r.status)), r => { const hours = (Date.now() - Date.parse(r.createdAt)) / 3600000; return hours < 24 ? 'under_24_hours' : hours < 72 ? '24_to_72_hours' : 'over_72_hours'; });
         const supportStatus = groups(requests, r => r.status);
         const demandHours = groups(events.filter(e => e.type === 'booking_started'), e => `${new Date(clinicDate(new Date(e.at))+'T12:00Z').getUTCDay()}-${localTime(e.at).slice(0,2)}`);
-        return { backlogAge, supportStatus, demandHours, from, to, refreshedAt: now(), demo: l.config.demo, basis: { appointments: 'scheduled clinic date', demand: 'event date', support: 'created date', resolution: 'resolution event date' }, counts: { appointments: appointments.length, attended: outcome.filter(a => a.status === 'completed').length, noShows: outcome.filter(a => a.status === 'no_show').length, attendanceDenominator: outcome.length, unknownAttendance: appointments.filter(a => !['completed', 'no_show', 'cancelled'].includes(a.status)).length, backlog: requests.filter(r => !['resolved', 'completed'].includes(r.status)).length, requests: requests.length }, sources: groups(appointments, a => a.source), attendance: groups(appointments, a => a.status), demand: groups(events.filter(e => e.type === 'booking_started'), e => clinicDate(new Date(e.at))), assistant: groups(events.filter(e => ['voice_started', 'manual_switch', 'voice_failed', 'ai_handoff', 'no_availability'].includes(e.type)), e => e.type), support: groups(requests, r => r.category), firstResponseHours: avg(requests.filter(r => r.firstHumanResponseAt).map(r => (Date.parse(r.firstHumanResponseAt!) - Date.parse(r.createdAt)) / 3600000)), responseCount: requests.filter(r => r.firstHumanResponseAt).length, resolutionHours: avg(requests.filter(r => r.resolvedAt).map(r => (Date.parse(r.resolvedAt!) - Date.parse(r.createdAt)) / 3600000)), resolutionCount: requests.filter(r => r.resolvedAt).length, resolutionEvents: events.filter(e => e.type === 'request_resolved').length, reopens: events.filter(e => e.type === 'request_reopened').length };
+        return { backlogAge, supportStatus, demandHours, from, to, refreshedAt: now(), demo: l.config.demo, basis: { appointments: 'scheduled clinic date', demand: 'event date', support: 'created date', resolution: 'resolution event date' }, counts: { appointments: appointments.length, attended: outcome.filter(a => a.status === 'completed').length, noShows: outcome.filter(a => a.status === 'no_show').length, attendanceDenominator: outcome.length, unknownAttendance: appointments.filter(a => !['completed', 'no_show', 'cancelled'].includes(a.status)).length, backlog: requests.filter(r => !['resolved', 'completed'].includes(r.status)).length, totalOpenBacklog, requests: requests.length }, sources: groups(appointments, a => a.source), attendance: groups(appointments, a => a.status), demand: groups(events.filter(e => e.type === 'booking_started'), e => clinicDate(new Date(e.at))), assistant: groups(events.filter(e => ['voice_started', 'manual_switch', 'voice_failed', 'ai_handoff', 'no_availability'].includes(e.type)), e => e.type), support: groups(requests, r => r.category), firstResponseHours: avg(requests.filter(r => r.firstHumanResponseAt).map(r => (Date.parse(r.firstHumanResponseAt!) - Date.parse(r.createdAt)) / 3600000)), responseCount: requests.filter(r => r.firstHumanResponseAt).length, resolutionHours: avg(requests.filter(r => r.resolvedAt).map(r => (Date.parse(r.resolvedAt!) - Date.parse(r.createdAt)) / 3600000)), resolutionCount: requests.filter(r => r.resolvedAt).length, resolutionEvents: events.filter(e => e.type === 'request_resolved').length, reopens: events.filter(e => e.type === 'request_reopened').length };
     }
     async eventRecords(actor: Actor, filter: Record<string, string>) { staff(actor, ['manager']); const l = await this.store.read(); return l.events.filter(e => !e.category || ['scheduling', 'billing', 'complaint'].includes(e.category)).filter(e => (!filter.type || e.type === filter.type) && (!filter.from || clinicDate(new Date(e.at)) >= filter.from) && (!filter.to || clinicDate(new Date(e.at)) <= filter.to) && (!filter.doctorId || e.doctorId === filter.doctorId) && (!filter.hour || localTime(e.at).slice(0,2) === filter.hour) && (!filter.weekday || new Date(clinicDate(new Date(e.at))+'T12:00Z').getUTCDay() === Number(filter.weekday))).map(({ actorId: _actor, ...e }) => e); }
 }

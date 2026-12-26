@@ -4,6 +4,7 @@ import { WebSocket } from 'ws';
 import { ClinicService } from '../../services/clinic/clinic-service';
 import { MemoryLedgerStore } from '../../services/clinic/store';
 import { ClinicAuth, MemoryAuthStore, hash } from '../../services/clinic/auth';
+import { MemoryStaffAccountStore, hashPassword, listAllStaffSummaries, sanitizeStaffAccount } from '../../services/clinic/staff-accounts';
 import { ClinicVoiceBridge } from '../../services/clinic/voice-bridge';
 import { CLINIC_ID } from '../../services/clinic/defaults';
 import { addDays, clinicDate } from '../../services/clinic/time';
@@ -105,6 +106,10 @@ async function main() {
         assert.deepEqual(view.bodyAreas, [], 'Non-clinical role must not see bodyAreas');
         assert.equal(view.intakeApproved, false, 'Non-clinical role must not see intakeApproved=true');
     }
+    assert.equal(mgrList[0].contact, '', 'Manager must not see patient contact email on appointments');
+    assert.equal(mgrDetail.contact, '', 'Manager detail must not see patient contact email');
+    assert.equal(docDetail.contact, '', 'Clinical role must not see patient contact email on appointments');
+    assert.equal(recDetail.contact, 'alice@example.com', 'Reception must keep contact email for clinic coordination');
     assert.equal(docDetail.concern, 'Edited after review', 'Assigned doctor must see approved intake');
     const mgrHistory = await service.patientHistory(manager, aliceProfile.id);
     assert.equal(mgrHistory.appointments[0].concern, '', 'Manager patientHistory must redact concern');
@@ -189,7 +194,72 @@ async function main() {
     }
     console.log('✓ Test 6: Clinic voice/booking flows persist zero raw audio or transcripts');
 
-    console.log('\nAll 6 mandatory V1 security regression tests PASSED.');
+    // 7. Assigning an in-progress request preserves status (does not reset back to 'assigned')
+    const moved = await service.updateRequest(reception, reqRecord.id, 'rec-inprog-001', {
+        version: 2,
+        status: 'in_progress',
+        text: 'Checking pickup note with desk',
+    });
+    assert.equal(moved.status, 'in_progress');
+    const reassigned = await service.updateRequest(manager, reqRecord.id, 'mgr-assign-001', {
+        version: moved.version,
+        assign: true,
+    });
+    assert.equal(reassigned.status, 'in_progress', 'Assigning an in_progress request must preserve its status');
+    console.log('✓ Test 7: Request reassignment preserves active status');
+
+    // 8. Clinical staff cannot reschedule an appointment to another doctor
+    await assert.rejects(
+        service.changeAppointment(clinicalMeera, firstConfirm.id, 'reschedule', 'doc-cross-resched-001', {
+            version: firstConfirm.version,
+            confirmed: true,
+            doctorId: 'dr-arjun',
+            date,
+            slot: slots[1].start,
+        }),
+        /own schedule/i
+    );
+    console.log('✓ Test 8: Clinical cross-doctor reschedule blocked');
+
+    // 9. Managed staff account auth blocks inactive accounts and never leaks hashes
+    const staffStore = new MemoryStaffAccountStore();
+    const creds = hashPassword('StrongPass!1234');
+    await staffStore.save({
+        _id: 'staff-test-1',
+        id: 'staff-test-1',
+        clinicId: CLINIC_ID,
+        email: 'desk@veya.local',
+        name: 'Front Desk',
+        role: 'reception',
+        status: 'inactive',
+        salt: creds.salt,
+        passwordHash: creds.passwordHash,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        createdBy: manager.id,
+    });
+    const managedSummaries = await listAllStaffSummaries(staffStore, false);
+    assert.equal(managedSummaries.length, 1);
+    assert.ok(!('passwordHash' in managedSummaries[0]) && !('salt' in managedSummaries[0]), 'Staff projection must strip passwordHash and salt');
+    const sanitized = sanitizeStaffAccount((await staffStore.findById(CLINIC_ID, 'staff-test-1'))!);
+    assert.ok(!('passwordHash' in sanitized));
+    const managedAuth = new ClinicAuth(new MemoryAuthStore(), false, staffStore);
+    const fakeRes = { cookie: () => {}, clearCookie: () => {} } as never;
+    await assert.rejects(
+        managedAuth.signIn({ headers: {} } as never, fakeRes, 'desk@veya.local', 'StrongPass!1234'),
+        /deactivated/i
+    );
+    console.log('✓ Test 9: Inactive managed staff account blocked & hashes never exposed');
+
+    // 10. Overview endpoint aggregates real scoped data without leaking clinical intake
+    const mgrOverview = await service.overview(manager, date);
+    assert.equal(mgrOverview.counts.visitsToday, 1);
+    assert.equal(mgrOverview.counts.totalOpenBacklog, 1);
+    assert.ok(mgrOverview.doctorWorkload.length >= 1);
+    assert.ok(mgrOverview.arrivingSoon.every(a => a.concern === '' && a.contact === ''));
+    console.log('✓ Test 10: Role-scoped overview aggregates real data & redacts intake/contact');
+
+    console.log('\nAll 10 security, privacy, and backend regression tests PASSED.');
 }
 
 main().catch(err => {

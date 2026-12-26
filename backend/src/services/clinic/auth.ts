@@ -3,6 +3,12 @@ import { Request, Response } from 'express';
 import { Actor, ClinicError, Role } from './types';
 import { clinicDatabase } from './store';
 import { CLINIC_ID } from './defaults';
+import {
+    defaultStaffAccountStore,
+    parseEnvStaffAccounts,
+    type StaffAccountStore,
+    verifyPasswordHash,
+} from './staff-accounts';
 export const hash = (value: string) => createHash('sha256').update(value).digest('hex');
 const COOKIE = 'cura_session';
 interface Session {
@@ -23,6 +29,7 @@ export interface AuthStore {
     session(tokenHash: string): Promise<Session | null>;
     saveSession(s: Session): Promise<void>;
     deleteSession(id: string): Promise<void>;
+    deleteSessionsByActor(actorId: string): Promise<number>;
     challenge(id: string): Promise<Challenge | null>;
     saveChallenge(c: Challenge): Promise<void>;
     consumeChallenge(id: string, codeHash: string): Promise<boolean>;
@@ -49,6 +56,7 @@ export class MongoAuthStore implements AuthStore {
     async session(id: string) { return (await clinicDatabase()).collection<Session>('sessions').findOne({ _id: id, expiresAt: { $gt: new Date() } }); }
     async saveSession(s: Session) { await this.ensureSessionIndex(); const c = (await clinicDatabase()).collection<Session>('sessions'); await c.replaceOne({ _id: s._id }, s, { upsert: true }); }
     async deleteSession(id: string) { await (await clinicDatabase()).collection<Session>('sessions').deleteOne({ _id: id }); }
+    async deleteSessionsByActor(actorId: string) { const res = await (await clinicDatabase()).collection<Session>('sessions').deleteMany({ 'actor.id': actorId }); return res.deletedCount; }
     async challenge(id: string) { return (await clinicDatabase()).collection<Challenge>('challenges').findOne({ _id: id }); }
     async saveChallenge(c: Challenge) { await this.ensureChallengeIndex(); const collection = (await clinicDatabase()).collection<Challenge>('challenges'); await collection.insertOne(c); }
     async consumeChallenge(id: string, codeHash: string) { const c = (await clinicDatabase()).collection<Challenge>('challenges'); const good = await c.updateOne({ _id: id, used: false, attempts: { $lt: 5 }, expiresAt: { $gt: new Date() }, codeHash }, { $set: { used: true } }); if (!good.matchedCount)
@@ -60,6 +68,7 @@ export class MemoryAuthStore implements AuthStore {
     async session(id: string) { const s = this.sessions.get(id); return s && s.expiresAt > new Date() ? structuredClone(s) : null; }
     async saveSession(s: Session) { this.sessions.set(s._id, structuredClone(s)); }
     async deleteSession(id: string) { this.sessions.delete(id); }
+    async deleteSessionsByActor(actorId: string) { let n = 0; for (const [k, v] of this.sessions) { if (v.actor.id === actorId) { this.sessions.delete(k); n++; } } return n; }
     async challenge(id: string) { return this.challenges.get(id) ?? null; }
     async saveChallenge(c: Challenge) { this.challenges.set(c._id, c); }
     async consumeChallenge(id: string, codeHash: string) { const c = this.challenges.get(id); if (!c || c.used || c.expiresAt <= new Date() || c.attempts >= 5)
@@ -76,7 +85,11 @@ function isDemoAuthAllowed() {
     return true;
 }
 export class ClinicAuth {
-    constructor(public store: AuthStore = new MongoAuthStore(), public demo = isDemoAuthAllowed()) {
+    constructor(
+        public store: AuthStore = new MongoAuthStore(),
+        public demo = isDemoAuthAllowed(),
+        public staffStore?: StaffAccountStore
+    ) {
         if (this.demo && !['development', 'test', undefined, ''].includes(process.env.NODE_ENV)) {
             console.warn('[SECURITY] CURAAI_DEMO_AUTH is enabled outside development/test. Set NODE_ENV=production before deployment.');
         }
@@ -122,23 +135,32 @@ export class ClinicAuth {
         throw new ClinicError(400, 'INVALID_CODE', 'That code is incorrect, expired, or already used. Request a new code.'); const current = await this.store.session(sessionId); if (!current)
         throw new ClinicError(401, 'SESSION_EXPIRED', 'Please start verification again.'); const actor: Actor = { id: `patient-${hash(`${CLINIC_ID}:${challenge.contact}`).slice(0, 24)}`, clinicId: CLINIC_ID, kind: 'patient', contact: challenge.contact }; const newToken = randomBytes(32).toString('hex'); await this.store.saveSession({ _id: hash(newToken), actor, expiresAt: new Date(Date.now() + 86400000) }); await this.store.deleteSession(sessionId); this.setCookie(res, newToken); return { actor, previousOwnerId: current.actor.id }; }
     async signIn(req: Request, res: Response, email: string, password: string) {
-        const local = email.toLowerCase().split('@')[0];
+        const normalizedEmail = email.trim().toLowerCase();
+        const local = normalizedEmail.split('@')[0];
         const roles: Role[] = ['reception', 'clinical', 'billing', 'records', 'manager'];
         let role: Role | undefined;
         let doctorId: string | undefined;
-        if (this.demo && roles.includes(local as Role) && email.endsWith('@cura.demo') && password === 'CuraDemo!2026') {
-            role = local as Role;
-            doctorId = role === 'clinical' ? 'dr-meera' : undefined;
+
+        // 1. Check managed MongoDB staff_accounts first (an inactive managed record blocks sign-in explicitly)
+        if (this.staffStore) {
+            const managed = await this.staffStore.findByEmail(CLINIC_ID, normalizedEmail);
+            if (managed) {
+                if (managed.status !== 'active') {
+                    throw new ClinicError(403, 'ACCOUNT_INACTIVE', 'This staff account is deactivated. Contact a clinic manager.');
+                }
+                if (verifyPasswordHash(password, managed.salt, managed.passwordHash)) {
+                    role = managed.role;
+                    doctorId = managed.doctorId;
+                } else {
+                    throw new ClinicError(401, 'INVALID_LOGIN', 'Check your staff email and password.');
+                }
+            }
         }
-        else {
-            const users = JSON.parse(process.env.CURAAI_STAFF_ACCOUNTS || '[]') as {
-                email: string;
-                salt: string;
-                passwordHash: string;
-                role: Role;
-                doctorId?: string;
-            }[];
-            const user = users.find(u => u.email.toLowerCase() === email.toLowerCase());
+
+        // 2. Fallback to safe env-configured CURAAI_STAFF_ACCOUNTS
+        if (!role) {
+            const users = parseEnvStaffAccounts();
+            const user = users.find(u => u.email.trim().toLowerCase() === normalizedEmail);
             if (user && roles.includes(user.role)) {
                 const derived = scryptSync(password, user.salt, 64);
                 const expected = Buffer.from(user.passwordHash, 'hex');
@@ -148,14 +170,31 @@ export class ClinicAuth {
                 }
             }
         }
+
+        // 3. Fallback to development/test demo accounts
+        if (!role && this.demo && roles.includes(local as Role) && normalizedEmail.endsWith('@cura.demo') && password === 'CuraDemo!2026') {
+            role = local as Role;
+            doctorId = role === 'clinical' ? 'dr-meera' : undefined;
+        }
+
         if (!role)
             throw new ClinicError(401, 'INVALID_LOGIN', 'Check your staff email and password.');
+
+        // Rotate session token cleanly to prevent session fixation
+        const oldToken = cookieToken(req);
+        if (oldToken) {
+            await this.store.deleteSession(hash(oldToken)).catch(() => {});
+        }
         const token = randomBytes(32).toString('hex');
-        const actor: Actor = { id: `staff-${hash(email.toLowerCase()).slice(0, 20)}`, clinicId: CLINIC_ID, kind: 'staff', role, doctorId };
+        const actor: Actor = { id: `staff-${hash(normalizedEmail).slice(0, 20)}`, clinicId: CLINIC_ID, kind: 'staff', role, doctorId };
         await this.store.saveSession({ _id: hash(token), actor, expiresAt: new Date(Date.now() + 28800000) });
         this.setCookie(res, token);
         return actor;
     }
-    async signOut(req: Request, res: Response) { await this.store.deleteSession(hash(cookieToken(req))); res.clearCookie(COOKIE, { path: '/' }); }
+    async signOut(req: Request, res: Response) {
+        const token = cookieToken(req);
+        if (token) await this.store.deleteSession(hash(token));
+        res.clearCookie(COOKIE, { path: '/' });
+    }
 }
-export const clinicAuth = new ClinicAuth();
+export const clinicAuth = new ClinicAuth(new MongoAuthStore(), isDemoAuthAllowed(), defaultStaffAccountStore);

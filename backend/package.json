@@ -20,6 +20,7 @@
     "test:clinic:conversation": "tsx src/scripts/clinic/test-conversation.ts",
     "test:clinic:extended": "tsx src/scripts/clinic/test-extended.ts",
     "test:clinic:security": "tsx src/scripts/clinic/test-security.ts",
+    "test:staff-lifecycle": "tsx src/scripts/clinic/test-staff-lifecycle.ts",
     "test:slot-locks": "tsx src/scripts/clinic/test-slot-locks.ts",
     "test:clinic:normalized": "tsx src/scripts/clinic/test-normalized-store.ts",
     "test:clinic:companion": "tsx src/scripts/clinic/test-companion.ts",

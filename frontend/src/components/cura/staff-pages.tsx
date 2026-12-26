@@ -21,13 +21,28 @@ import {
   Printer,
   ShieldCheck,
   SlidersHorizontal,
+  RefreshCw,
+  AlertTriangle,
+  Activity,
+  Trash2,
+  UserPlus,
 } from 'lucide-react';
+import {
+  Bar,
+  BarChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from 'recharts';
 import {
   api,
   Appointment,
   ClinicRequest,
   Clinic,
   Patient,
+  StaffOverview,
   addDays,
   localDate,
   formatDate,
@@ -39,48 +54,55 @@ import { AppointmentDetail } from './patient-pages';
 
 export function StaffToday() {
   const { actor, clinic } = useClinic();
+  const [date, setDate] = useState(localDate());
+  const [doctorFilter, setDoctorFilter] = useState('');
+  const [overview, setOverview] = useState<StaffOverview | null>(null);
   const [appointments, setAppointments] = useState<Appointment[]>([]);
   const [requests, setRequests] = useState<ClinicRequest[]>([]);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState('');
+  const [noShowTarget, setNoShowTarget] = useState<Appointment | null>(null);
   const [statusTab, setStatusTab] = useState<'all' | 'confirmed' | 'arrived' | 'in_consultation' | 'completed'>('all');
 
   const loadToday = useCallback(async () => {
     if (!actor?.role) return;
     try {
-      const [a, r] = await Promise.all([
+      const [ov, a, r] = await Promise.all([
+        api<StaffOverview>(`/overview?date=${date}`),
         ['reception', 'clinical', 'manager'].includes(actor.role)
-          ? api<Appointment[]>(`/appointments?date=${localDate()}`)
+          ? api<Appointment[]>(`/appointments?date=${date}${doctorFilter ? `&doctorId=${encodeURIComponent(doctorFilter)}` : ''}`)
           : Promise.resolve([]),
         api<ClinicRequest[]>('/requests'),
       ]);
+      setOverview(ov);
       setAppointments(a);
       setRequests(r);
       setError('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load today’s workspace');
     }
-  }, [actor]);
+  }, [actor, date, doctorFilter]);
 
   useEffect(() => {
     void loadToday();
   }, [loadToday]);
 
-  async function markArrived(a: Appointment) {
+  async function changeVisitStatus(a: Appointment, nextStatus: 'arrived' | 'no_show') {
     setBusyId(a.id);
     setError('');
     try {
-      const updated = await api<Appointment>(`/appointments/${a.id}/change`, {
+      await api<Appointment>(`/appointments/${a.id}/change`, {
         method: 'POST',
         body: {
           action: 'status',
           key: crypto.randomUUID(),
-          details: { version: a.version, confirmed: true, status: 'arrived' },
+          details: { version: a.version, confirmed: true, status: nextStatus },
         },
       });
-      setAppointments(prev => prev.map(item => (item.id === updated.id ? updated : item)));
+      setNoShowTarget(null);
+      await loadToday();
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Could not mark patient arrived.');
+      setError(e instanceof Error ? e.message : `Could not update status to ${label(nextStatus)}.`);
     } finally {
       setBusyId('');
     }
@@ -90,8 +112,9 @@ export function StaffToday() {
   const isNonClinical = ['reception', 'manager'].includes(actor?.role || '');
   const countByStatus = (s: string) => appointments.filter(a => a.status === s).length;
   const openRequests = requests.filter(r => !['resolved', 'completed'].includes(r.status));
-  const unassignedCount = openRequests.filter(r => !r.ownerId).length;
-  const waitingClinicCount = requests.filter(r => r.status === 'waiting_clinic').length;
+  const unassignedCount = overview?.counts.unassignedRequests ?? openRequests.filter(r => !r.ownerId).length;
+  const waitingClinicCount = overview?.counts.waitingClinic ?? requests.filter(r => r.status === 'waiting_clinic').length;
+  const totalOpenBacklog = overview?.counts.totalOpenBacklog ?? openRequests.length;
   const filteredToday = statusTab === 'all' ? appointments : appointments.filter(a => a.status === statusTab);
 
   const pipeline = [
@@ -101,19 +124,40 @@ export function StaffToday() {
     { key: 'completed', label: 'Completed', count: countByStatus('completed') },
   ];
 
+  const isToday = date === localDate();
+  const trendData = (overview?.sevenDayTrend ?? []).map(t => ({
+    ...t,
+    day: formatDate(t.date, true).split(',')[0] || t.date.slice(5),
+  }));
+
   return (
-    <div className="space-y-5">
+    <div className="min-w-0 space-y-5">
       {/* Reference C Operational Header */}
       <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
+        <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#64748B]">
-            {formatDate(localDate())}
+            {formatDate(date)}{overview ? ` · Refreshed ${formatTime(overview.refreshedAt)}` : ''}
           </p>
           <h1 className="mt-0.5 font-display text-2xl font-bold tracking-[-0.02em] text-[#0F172A]">
-            Today at {clinic?.name || 'the clinic'}
+            {isToday ? `Today at ${clinic?.name || 'the clinic'}` : `Operations · ${formatDate(date, true)}`}
           </h1>
         </div>
         <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="date"
+            aria-label="Dashboard date"
+            value={date}
+            onChange={e => setDate(e.target.value)}
+            className="!mt-0 !w-auto h-9 rounded-full border border-[#CBD5E1] bg-white px-3 text-xs font-medium text-[#0F172A]"
+          />
+          {!isToday && (
+            <button type="button" className="btn quiet small" onClick={() => setDate(localDate())}>
+              Today
+            </button>
+          )}
+          <button type="button" className="btn outline small" onClick={() => void loadToday()}>
+            <RefreshCw size={13} /> Refresh
+          </button>
           {isNonClinical && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-[#E2E8F0] bg-white px-3 py-1.5 text-[11px] font-medium text-[#475569]">
               <ShieldCheck size={13} className="text-[#2563EB]" />
@@ -133,22 +177,47 @@ export function StaffToday() {
 
       {error && <ErrorBox message={error} retry={() => void loadToday()} />}
 
-      {/* 4 Reference C KPI Cards (neutral white, restrained Royal Blue + semantic status pills) */}
+      {/* Real-time Action Alerts (only shown when real records trigger them) */}
+      {overview && (overview.counts.arrivingNext60m > 0 || overview.counts.overdueConfirmed > 0 || overview.counts.overdueBacklog72h > 0) && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-[#FDE68A] bg-[#FFFBEB] px-4 py-3 text-xs text-[#92400E]">
+          <AlertTriangle size={15} className="shrink-0" />
+          <span className="font-semibold">Attention:</span>
+          {overview.counts.arrivingNext60m > 0 && (
+            <Link href={`/staff/appointments?date=${date}&status=confirmed`} className="rounded-full border border-[#FDE68A] bg-white px-2.5 py-0.5 font-semibold text-[#92400E] hover:bg-[#FEF3C7]">
+              {overview.counts.arrivingNext60m} arriving next 60 min
+            </Link>
+          )}
+          {overview.counts.overdueConfirmed > 0 && (
+            <button type="button" onClick={() => setStatusTab('confirmed')} className="rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 font-semibold text-[#B91C1C]">
+              {overview.counts.overdueConfirmed} past-slot confirmed (check in or no-show)
+            </button>
+          )}
+          {overview.counts.overdueBacklog72h > 0 && (
+            <Link href="/staff/requests?open=true&age=over_72_hours" className="rounded-full border border-[#FECACA] bg-[#FEF2F2] px-2.5 py-0.5 font-semibold text-[#B91C1C]">
+              {overview.counts.overdueBacklog72h} open request{overview.counts.overdueBacklog72h === 1 ? '' : 's'} &gt;72h old
+            </Link>
+          )}
+        </div>
+      )}
+
+      {/* 4 Reference C KPI Cards */}
       <div className="grid gap-3.5 sm:grid-cols-2 xl:grid-cols-4">
         {canSeeCalendar && (
           <Link
-            href={`/staff/appointments?date=${localDate()}`}
+            href={`/staff/appointments?date=${date}`}
             className="group rounded-2xl border border-[#E2E8F0] bg-white p-4 transition hover:border-[#BFDBFE]"
           >
             <div className="flex items-center justify-between text-xs font-medium text-[#64748B]">
               <span className="inline-flex items-center gap-1.5">
-                <CalendarDays size={14} className="text-[#2563EB]" /> Visits today
+                <CalendarDays size={14} className="text-[#2563EB]" /> Visits {isToday ? 'today' : 'selected'}
               </span>
               <ArrowUpRight size={14} className="text-[#94A3B8] group-hover:text-[#2563EB]" />
             </div>
             <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#0F172A]">{appointments.length}</p>
             <span className="mt-1.5 inline-flex rounded-full bg-[#EFF6FF] px-2 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
-              Live IST schedule
+              {overview && overview.counts.arrivingNext60m > 0
+                ? `${overview.counts.arrivingNext60m} arriving next 60m`
+                : 'Live IST schedule'}
             </span>
           </Link>
         )}
@@ -167,7 +236,7 @@ export function StaffToday() {
             </div>
             <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#0F172A]">{countByStatus('arrived')}</p>
             <span className="mt-1.5 inline-flex rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[11px] font-semibold text-[#059669]">
-              Checked in
+              Checked in · {countByStatus('in_consultation')} in room
             </span>
           </button>
         )}
@@ -184,7 +253,7 @@ export function StaffToday() {
           </div>
           <p className="mt-2.5 text-2xl font-bold tabular-nums text-[#0F172A]">{unassignedCount}</p>
           <span className="mt-1.5 inline-flex rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[11px] font-semibold text-[#475569]">
-            Role-scoped queue
+            {totalOpenBacklog} total open backlog
           </span>
         </Link>
 
@@ -207,10 +276,10 @@ export function StaffToday() {
 
       {/* Reference C Horizontal Lifecycle Pipeline Tracker */}
       {canSeeCalendar && (
-        <div className="rounded-2xl border border-[#E2E8F0] bg-white px-5 py-4">
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+        <div className="rounded-2xl border border-[#E2E8F0] bg-white px-4 py-4 sm:px-5">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
             {pipeline.map((step, i) => (
-              <div key={step.key} className="relative flex items-center gap-3">
+              <div key={step.key} className="flex min-w-0 items-center gap-3">
                 <span
                   className={
                     step.count > 0
@@ -221,7 +290,7 @@ export function StaffToday() {
                   {step.count}
                 </span>
                 <div className="min-w-0">
-                  <p className="truncate text-xs font-semibold text-[#0F172A]">{step.label}</p>
+                  <p className="text-xs font-semibold text-[#0F172A]">{step.label}</p>
                   <p className="text-[11px] text-[#64748B]">Step {i + 1} of 4</p>
                 </div>
               </div>
@@ -231,11 +300,11 @@ export function StaffToday() {
       )}
 
       {/* Main Queue + Next Actions Grid */}
-      <div className="grid gap-5 xl:grid-cols-[1.4fr_0.6fr]">
+      <div className="grid min-w-0 grid-cols-1 gap-5 xl:grid-cols-[1.4fr_0.6fr]">
         {canSeeCalendar && (
-          <section className="rounded-2xl border border-[#E2E8F0] bg-white p-5">
+          <section className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-              <div className="flex flex-wrap items-center gap-1 rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1" role="tablist" aria-label="Filter today's visits">
+              <div className="flex max-w-full items-center gap-1 overflow-x-auto rounded-full border border-[#E2E8F0] bg-[#F8FAFC] p-1" role="tablist" aria-label="Filter today's visits">
                 {(['all', 'confirmed', 'arrived', 'in_consultation', 'completed'] as const).map(tab => (
                   <button
                     key={tab}
@@ -245,35 +314,51 @@ export function StaffToday() {
                     onClick={() => setStatusTab(tab)}
                     className={
                       statusTab === tab
-                        ? 'rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white'
-                        : 'rounded-full px-3 py-1 text-xs font-medium text-[#475569] hover:text-[#0F172A]'
+                        ? 'whitespace-nowrap rounded-full bg-[#0F172A] px-3 py-1 text-xs font-semibold text-white'
+                        : 'whitespace-nowrap rounded-full px-3 py-1 text-xs font-medium text-[#475569] hover:text-[#0F172A]'
                     }
                   >
                     {tab === 'all' ? `All (${appointments.length})` : label(tab)}
                   </button>
                 ))}
               </div>
-              <Link className="inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB] hover:underline" href="/staff/appointments">
-                Full calendar <ArrowRight size={14} />
-              </Link>
+              <div className="flex flex-wrap items-center gap-2">
+                {actor?.role !== 'clinical' && (
+                  <select
+                    aria-label="Filter visits by doctor"
+                    value={doctorFilter}
+                    onChange={e => setDoctorFilter(e.target.value)}
+                    className="!mt-0 !w-auto h-8 rounded-full border border-[#CBD5E1] bg-white px-2.5 text-xs text-[#334155]"
+                  >
+                    <option value="">All doctors</option>
+                    {clinic?.doctors.map(d => (
+                      <option key={d.id} value={d.id}>{d.name}</option>
+                    ))}
+                  </select>
+                )}
+                <Link className="inline-flex items-center gap-1 whitespace-nowrap text-xs font-semibold text-[#2563EB] hover:underline" href={`/staff/appointments?date=${date}`}>
+                  Full calendar <ArrowRight size={14} />
+                </Link>
+              </div>
             </div>
             {filteredToday.length ? (
               <AppointmentTable
                 rows={filteredToday}
                 onOpen={() => {}}
                 links
-                onArrive={actor?.role === 'reception' ? markArrived : undefined}
+                onArrive={actor?.role === 'reception' ? a => void changeVisitStatus(a, 'arrived') : undefined}
+                onNoShow={actor?.role === 'reception' ? a => setNoShowTarget(a) : undefined}
                 busyId={busyId}
               />
             ) : (
               <Empty title="No visits in this queue">
-                <p>Visits matching the selected status will appear here.</p>
+                <p>Visits matching the selected date, doctor, and status will appear here.</p>
               </Empty>
             )}
           </section>
         )}
 
-        <section className={`rounded-2xl border border-[#E2E8F0] bg-white p-5 ${!canSeeCalendar ? 'xl:col-span-2' : ''}`}>
+        <section className={`min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-4 sm:p-5 ${!canSeeCalendar ? 'xl:col-span-2' : ''}`}>
           <div className="mb-3 flex items-center justify-between">
             <h2 className="text-sm font-bold text-[#0F172A]">Next actions</h2>
             <span className="text-[11px] font-medium text-[#64748B]">Role-scoped queue</span>
@@ -283,11 +368,13 @@ export function StaffToday() {
               <span className="queue-icon">
                 <Inbox size={16} />
               </span>
-              <div>
+              <div className="min-w-0">
                 <strong>{label(r.category)}</strong>
                 <p>{r.nextAction}</p>
-                <span>
-                  {r.reference} · {label(r.status)}
+                <span className="inline-flex flex-wrap items-center gap-x-1">
+                  <span>{r.reference}</span>
+                  <span>·</span>
+                  <span className="whitespace-nowrap">{label(r.status)}</span>
                 </span>
               </div>
               <ArrowRight size={15} />
@@ -301,12 +388,164 @@ export function StaffToday() {
         </section>
       </div>
 
+      {/* Operational Insights Row: 7-day Real Trend + Doctor Workload + Recent Activity */}
+      {overview && (
+        <div className="grid min-w-0 grid-cols-1 gap-5 lg:grid-cols-2">
+          {trendData.length > 0 && (
+            <section className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-[#0F172A]">7-day clinic volume</h2>
+                  <p className="text-xs text-[#64748B]">Confirmed appointments &amp; requests · real ledger counts</p>
+                </div>
+                {actor?.role === 'manager' && (
+                  <Link href="/staff/analytics" className="text-xs font-semibold text-[#2563EB] hover:underline whitespace-nowrap">
+                    Full analytics →
+                  </Link>
+                )}
+              </div>
+              <div style={{ width: '100%', height: 210, minWidth: 0 }}>
+                <ResponsiveContainer width="100%" height="100%">
+                  <BarChart data={trendData} margin={{ top: 6, right: 8, left: -20, bottom: 0 }}>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E2E8F0" />
+                    <XAxis dataKey="day" tick={{ fill: '#64748B', fontSize: 11 }} axisLine={{ stroke: '#E2E8F0' }} tickLine={false} />
+                    <YAxis allowDecimals={false} tick={{ fill: '#64748B', fontSize: 11 }} axisLine={false} tickLine={false} />
+                    <Tooltip
+                      contentStyle={{
+                        backgroundColor: '#FFFFFF',
+                        borderColor: '#CBD5E1',
+                        borderRadius: 10,
+                        fontSize: 12,
+                        color: '#0F172A',
+                      }}
+                    />
+                    <Bar dataKey="appointments" name="Appointments" fill="#2563EB" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                    <Bar dataKey="requests" name="Requests" fill="#93C5FD" radius={[4, 4, 0, 0]} isAnimationActive={false} />
+                  </BarChart>
+                </ResponsiveContainer>
+              </div>
+            </section>
+          )}
+
+          {overview.doctorWorkload.length > 0 && (
+            <section className="min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-5">
+              <div className="mb-3 flex items-center justify-between gap-2">
+                <div>
+                  <h2 className="text-sm font-bold text-[#0F172A]">Doctor availability &amp; workload</h2>
+                  <p className="text-xs text-[#64748B]">{formatDate(date, true)} · live IST shift schedule</p>
+                </div>
+                {actor?.role === 'manager' && (
+                  <Link href="/staff/team" className="text-xs font-semibold text-[#2563EB] hover:underline whitespace-nowrap">
+                    Staff &amp; team →
+                  </Link>
+                )}
+              </div>
+              <div className="space-y-2.5">
+                {overview.doctorWorkload.map(d => (
+                  <Link
+                    key={d.doctorId}
+                    href={`/staff/appointments?date=${date}&doctorId=${encodeURIComponent(d.doctorId)}`}
+                    className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3.5 py-2.5 transition hover:border-[#BFDBFE] hover:bg-[#EFF6FF]/40"
+                  >
+                    <div className="flex min-w-0 items-center gap-3">
+                      <span
+                        className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-bold text-white"
+                        style={{ background: d.color || '#2563EB' }}
+                      >
+                        {d.initials}
+                      </span>
+                      <div className="min-w-0">
+                        <p className="truncate text-xs font-bold text-[#0F172A]">{d.name}</p>
+                        <p className="truncate text-[11px] text-[#64748B]">{d.hoursLabel}</p>
+                      </div>
+                    </div>
+                    <div className="shrink-0 text-right tabular-nums">
+                      <p className="text-xs font-bold text-[#0F172A]">{d.totalVisits} visit{d.totalVisits === 1 ? '' : 's'}</p>
+                      <span
+                        className={
+                          d.workingToday
+                            ? 'text-[10px] font-semibold text-[#059669]'
+                            : 'text-[10px] font-medium text-[#64748B]'
+                        }
+                      >
+                        {d.workingToday ? `${d.arrived} waiting` : d.active ? 'Day off' : 'Inactive'}
+                      </span>
+                    </div>
+                  </Link>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <section className={`min-w-0 rounded-2xl border border-[#E2E8F0] bg-white p-5 ${trendData.length > 0 && overview.doctorWorkload.length > 0 ? 'lg:col-span-2' : ''}`}>
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="flex items-center gap-1.5 text-sm font-bold text-[#0F172A]">
+                <Activity size={15} className="text-[#2563EB]" /> Recent activity
+              </h2>
+              <span className="text-[11px] text-[#64748B]">
+                {actor?.role === 'manager' ? 'Permitted audit events' : 'Latest queue updates'}
+              </span>
+            </div>
+            {overview.recentActivity.length ? (
+              <div className="grid gap-2 sm:grid-cols-2">
+                {overview.recentActivity.slice(0, 8).map(ev => (
+                  <div key={ev.id} className="flex items-center justify-between gap-3 rounded-xl border border-[#E2E8F0] px-3 py-2 text-xs">
+                    <div className="min-w-0">
+                      <strong className="block truncate text-[#0F172A]">{label(ev.type)}</strong>
+                      <span className="block truncate text-[11px] text-[#64748B]">
+                        {ev.category ? `${label(ev.category)} · ` : ''}{ev.reason ? ev.reason.replaceAll('_', ' ') : ev.recordId ? ev.recordId.slice(0, 14) : 'Clinic event'}
+                      </span>
+                    </div>
+                    <span className="shrink-0 whitespace-nowrap text-[11px] tabular-nums text-[#64748B]">
+                      {formatTime(ev.at)}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#64748B]">No recent activity events recorded yet.</p>
+            )}
+          </section>
+        </div>
+      )}
+
       <div className="flex items-center gap-2 rounded-xl border border-[#E2E8F0] bg-white px-4 py-3 text-xs text-[#475569]">
         <Check size={15} className="shrink-0 text-[#2563EB]" aria-hidden="true" />
         <span>
           Web, voice-assisted, reception, and walk-in visits share this calendar. Unconfirmed drafts never count as bookings.
         </span>
       </div>
+
+      {/* Explicit Confirmation Modal for Terminal No-Show */}
+      {noShowTarget && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-[#0F172A]/40 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Confirm mark no-show"
+          onClick={() => setNoShowTarget(null)}
+        >
+          <div className="w-full max-w-sm space-y-4 rounded-2xl border border-[#E2E8F0] bg-white p-6 shadow-2xl" onClick={e => e.stopPropagation()}>
+            <h2 className="font-display text-lg font-bold text-[#0F172A]">Mark visit as no-show?</h2>
+            <p className="text-sm text-[#475569]">
+              <strong>{noShowTarget.patientName}</strong> ({noShowTarget.reference}, {formatTime(noShowTarget.start)}) will be marked terminal <strong>No-show</strong>. Only use this after the slot has ended.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" className="btn outline small" onClick={() => setNoShowTarget(null)}>
+                Cancel
+              </button>
+              <button
+                type="button"
+                className="btn primary small"
+                disabled={busyId === noShowTarget.id}
+                onClick={() => void changeVisitStatus(noShowTarget, 'no_show')}
+              >
+                {busyId === noShowTarget.id ? 'Saving…' : 'Confirm no-show'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -316,79 +555,154 @@ export function AppointmentTable({
   onOpen,
   links = false,
   onArrive,
+  onNoShow,
   busyId = '',
 }: {
   rows: Appointment[];
   onOpen: (id: string) => void;
   links?: boolean;
   onArrive?: (a: Appointment) => void;
+  onNoShow?: (a: Appointment) => void;
   busyId?: string;
 }) {
   const { clinic } = useClinic();
+  const nowMs = Date.now();
 
   return (
-    <div className="table-scroll">
-      <table className="records-table">
-        <thead>
-          <tr>
-            <th>Time / reference</th>
-            <th>Patient</th>
-            <th>Doctor / visit</th>
-            <th>Source</th>
-            <th>Status</th>
-            <th>
-              <span className="sr-only">Actions</span>
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(a => (
-            <tr key={a.id}>
-              <td>
-                <strong>{formatTime(a.start)}</strong>
-                <small>{a.reference}</small>
-              </td>
-              <td>
-                <strong>{a.patientName}</strong>
-                <small>{formatDate(a.date, true)}</small>
-              </td>
-              <td>
-                {clinic?.doctors.find(d => d.id === a.doctorId)?.name}
-                <small>{label(a.visitType)}</small>
-              </td>
-              <td>
-                <span className="source-label">{label(a.source)}</span>
-              </td>
-              <td>
+    <>
+      {/* Mobile stacked appointment cards (< 640px) — zero horizontal scrolling on phones */}
+      <div className="space-y-2.5 sm:hidden">
+        {rows.map(a => {
+          const canMarkNoShow = Boolean(onNoShow && a.status === 'confirmed' && Date.parse(a.end) < nowMs);
+          const docName = clinic?.doctors.find(d => d.id === a.doctorId)?.name;
+          return (
+            <div key={a.id} className="rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] p-3.5">
+              <div className="flex items-start justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="text-sm font-bold text-[#0F172A]">{a.patientName}</p>
+                  <p className="text-xs tabular-nums text-[#64748B]">
+                    {formatTime(a.start)} · {formatDate(a.date, true)} · <span className="font-mono">{a.reference}</span>
+                  </p>
+                </div>
                 <Status value={a.status} />
-              </td>
-              <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+              </div>
+              <p className="mt-2 text-xs text-[#475569]">
+                {docName} · {label(a.visitType)} · {label(a.source)}
+              </p>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
                 {onArrive && a.status === 'confirmed' && (
                   <button
                     type="button"
                     className="btn outline small"
-                    style={{ marginRight: 6 }}
                     disabled={busyId === a.id}
                     onClick={() => onArrive(a)}
                   >
                     {busyId === a.id ? 'Saving…' : 'Mark arrived'}
                   </button>
                 )}
-                {links ? (
-                  <Link aria-label={`Open ${a.reference}`} href={`/staff/appointments/${a.id}`} className="icon-button">
-                    <ArrowRight size={17} />
-                  </Link>
-                ) : (
-                  <button aria-label={`Open ${a.reference}`} className="icon-button" onClick={() => onOpen(a.id)}>
-                    <ArrowRight size={17} />
+                {canMarkNoShow && (
+                  <button
+                    type="button"
+                    className="btn quiet small"
+                    disabled={busyId === a.id}
+                    onClick={() => onNoShow?.(a)}
+                  >
+                    No-show
                   </button>
                 )}
-              </td>
+                {links ? (
+                  <Link href={`/staff/appointments/${a.id}`} className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB]">
+                    Open <ArrowRight size={14} />
+                  </Link>
+                ) : (
+                  <button type="button" onClick={() => onOpen(a.id)} className="ml-auto inline-flex items-center gap-1 text-xs font-semibold text-[#2563EB]">
+                    Open <ArrowRight size={14} />
+                  </button>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Desktop / tablet table (>= 640px) */}
+      <div className="table-scroll hidden w-full max-w-full overflow-x-auto sm:block">
+        <table className="records-table min-w-[560px]">
+          <thead>
+            <tr>
+              <th>Time / reference</th>
+              <th>Patient</th>
+              <th>Doctor / visit</th>
+              <th>Source</th>
+              <th>Status</th>
+              <th>
+                <span className="sr-only">Actions</span>
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+          </thead>
+          <tbody>
+            {rows.map(a => {
+              const canMarkNoShow = Boolean(onNoShow && a.status === 'confirmed' && Date.parse(a.end) < nowMs);
+              return (
+              <tr key={a.id}>
+                <td>
+                  <strong>{formatTime(a.start)}</strong>
+                  <small>{a.reference}</small>
+                </td>
+                <td>
+                  <strong>{a.patientName}</strong>
+                  <small>{formatDate(a.date, true)}</small>
+                </td>
+                <td>
+                  {clinic?.doctors.find(d => d.id === a.doctorId)?.name}
+                  <small>{label(a.visitType)}</small>
+                </td>
+                <td>
+                  <span className="source-label">{label(a.source)}</span>
+                </td>
+                <td>
+                  <Status value={a.status} />
+                </td>
+                <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>
+                  {onArrive && a.status === 'confirmed' && (
+                    <button
+                      type="button"
+                      className="btn outline small"
+                      style={{ marginRight: 6 }}
+                      disabled={busyId === a.id}
+                      onClick={() => onArrive(a)}
+                    >
+                      {busyId === a.id ? 'Saving…' : 'Mark arrived'}
+                    </button>
+                  )}
+                  {canMarkNoShow && (
+                    <button
+                      type="button"
+                      className="btn quiet small"
+                      style={{ marginRight: 6 }}
+                      disabled={busyId === a.id}
+                      onClick={() => onNoShow?.(a)}
+                    >
+                      No-show
+                    </button>
+                  )}
+                  {links ? (
+                    <Link aria-label={`Open ${a.reference}`} href={`/staff/appointments/${a.id}`} className="icon-button">
+                      <ArrowRight size={17} />
+                    </Link>
+                  ) : (
+                    <button aria-label={`Open ${a.reference}`} className="icon-button" onClick={() => onOpen(a.id)}>
+                      <ArrowRight size={17} />
+                    </button>
+                  )}
+                </td>
+              </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </>
   );
 }
 
@@ -561,7 +875,7 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
             </option>
           ))}
         </select>
-        <span>{rows.length} matching records</span>
+        <span>{rows.length} matching {rows.length === 1 ? 'record' : 'records'}</span>
         {view === 'list' && rows.length > 0 && (
           <button type="button" className="btn outline small" onClick={exportCsv}>
             <Download size={14} /> Export CSV
@@ -598,17 +912,19 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
             style={{ '--columns': view === 'week' ? 7 : doctors.length } as React.CSSProperties}
           >
             <div className="calendar-corner">IST</div>
-            {(view === 'week' ? days : doctors).map((d, i) => (
+            {(view === 'week' ? days : doctors).map(d => {
+              const visitCount = typeof d === 'string'
+                ? rows.filter(a => a.date === d).length
+                : rows.filter(a => a.doctorId === d.id).length;
+              return (
               <div className="calendar-column-heading" key={typeof d === 'string' ? d : d.id}>
                 <strong>{typeof d === 'string' ? formatDate(d, true) : d.name}</strong>
                 <span>
-                  {typeof d === 'string'
-                    ? rows.filter(a => a.date === d).length
-                    : rows.filter(a => a.doctorId === d.id).length}{' '}
-                  visits · {i === 0 ? 'Shared calendar' : 'In person'}
+                  {visitCount} {visitCount === 1 ? 'visit' : 'visits'} · {typeof d === 'string' ? 'IST schedule' : 'In person'}
                 </span>
               </div>
-            ))}
+              );
+            })}
             <div className="calendar-times">
               {Array.from({ length: 12 }, (_, i) => (
                 <span key={i}>{`${i + 8}:00`}</span>
@@ -778,23 +1094,41 @@ export function StaffCalendar({ initialDate }: { initialDate?: string }) {
 }
 
 export function StaffPatients() {
+  const { actor } = useClinic();
   const [patients, setPatients] = useState<Patient[]>([]);
   const [search, setSearch] = useState('');
+  const [sortBy, setSortBy] = useState<'name' | 'visits' | 'recent'>('name');
+  const [page, setPage] = useState(1);
   const [error, setError] = useState('');
+  const [busy, setBusy] = useState(true);
 
   useEffect(() => {
+    setBusy(true);
     void api<Patient[]>(`/patients?search=${encodeURIComponent(search)}`)
       .then(setPatients)
-      .catch(e => setError(e.message));
+      .catch(e => setError(e.message))
+      .finally(() => setBusy(false));
   }, [search]);
 
+  useEffect(() => {
+    setPage(1);
+  }, [search, sortBy]);
+
+  const sorted = [...patients].sort((a, b) => {
+    if (sortBy === 'visits') return (b.visitCount ?? 0) - (a.visitCount ?? 0) || a.name.localeCompare(b.name);
+    if (sortBy === 'recent') return (b.createdAt ?? '').localeCompare(a.createdAt ?? '');
+    return a.name.localeCompare(b.name);
+  });
+  const pageSize = 15;
+  const pageRows = sorted.slice((page - 1) * pageSize, page * pageSize);
+
   return (
-    <>
+    <div className="space-y-4">
       <div className="staff-page-heading">
         <div>
           <span className="eyebrow">Permitted records only</span>
           <h1>Patient history</h1>
-          <p>Search clinic profiles and open a scoped visit timeline.</p>
+          <p>Search clinic profiles, visit counts, open requests, and scoped timelines.</p>
         </div>
         <Users size={26} aria-hidden="true" />
       </div>
@@ -804,67 +1138,136 @@ export function StaffPatients() {
           <Search size={17} />
           <input
             aria-label="Search patients"
-            placeholder="Search name…"
+            placeholder={actor?.role === 'reception' ? 'Search name, email, or ID…' : 'Search name or ID…'}
             value={search}
             onChange={e => setSearch(e.target.value)}
           />
         </div>
+        <select aria-label="Sort patients" value={sortBy} onChange={e => setSortBy(e.target.value as 'name' | 'visits' | 'recent')}>
+          <option value="name">Sort: Name (A–Z)</option>
+          <option value="visits">Sort: Most visits</option>
+          <option value="recent">Sort: Newest profile</option>
+        </select>
+        <span>{sorted.length} {sorted.length === 1 ? 'patient' : 'patients'}</span>
       </div>
 
       {error && <ErrorBox message={error} />}
 
       <section className="staff-card">
-        <div className="table-scroll">
-          <table className="records-table">
-            <thead>
-              <tr>
-                <th>Patient</th>
-                <th>Profile ID</th>
-                <th>History</th>
-              </tr>
-            </thead>
-            <tbody>
-              {patients.map(p => (
-                <tr key={p.id}>
-                  <td>
-                    <strong>{p.name}</strong>
-                    {p.contact && <small>{p.contact}</small>}
-                  </td>
-                  <td className="tabular-nums">{p.id.slice(0, 12)}</td>
-                  <td>
-                    <Link className="text-link" href={`/staff/patients/${p.id}`}>
-                      Open timeline <ArrowRight size={15} />
-                    </Link>
-                  </td>
+        {busy ? (
+          <PageLoading />
+        ) : (
+          <div className="table-scroll overflow-x-auto">
+            <table className="records-table min-w-[620px]">
+              <thead>
+                <tr>
+                  <th>Patient</th>
+                  {actor?.role !== 'records' && <th>Visits</th>}
+                  {actor?.role !== 'records' && <th>Next / last visit</th>}
+                  <th>Open requests</th>
+                  <th>History</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-        {!patients.length && (
+              </thead>
+              <tbody>
+                {pageRows.map(p => (
+                  <tr key={p.id}>
+                    <td>
+                      <strong>{p.name}</strong>
+                      <small>{p.contact || `ID ${p.id.slice(0, 12)}`}</small>
+                    </td>
+                    {actor?.role !== 'records' && (
+                      <td className="tabular-nums">{p.visitCount ?? 0}</td>
+                    )}
+                    {actor?.role !== 'records' && (
+                      <td className="tabular-nums text-xs">
+                        {p.nextVisitDate ? (
+                          <span className="font-medium text-[#1D4ED8]">Next: {formatDate(p.nextVisitDate, true)}</span>
+                        ) : p.lastVisitDate ? (
+                          <span className="text-[#475569]">Last: {formatDate(p.lastVisitDate, true)}</span>
+                        ) : (
+                          <span className="text-[#94A3B8]">No visits yet</span>
+                        )}
+                      </td>
+                    )}
+                    <td className="tabular-nums">
+                      {(p.openRequestsCount ?? 0) > 0 ? (
+                        <span className="rounded-full bg-[#FFFBEB] px-2 py-0.5 text-[11px] font-semibold text-[#B45309]">
+                          {p.openRequestsCount} open
+                        </span>
+                      ) : (
+                        <span className="text-xs text-[#94A3B8]">0</span>
+                      )}
+                    </td>
+                    <td>
+                      <Link className="text-link whitespace-nowrap" href={`/staff/patients/${p.id}`}>
+                        Open timeline <ArrowRight size={15} />
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+        {!busy && !sorted.length && (
           <Empty title="No matching patients">
             <p>Reception-created or verified patient profiles will appear here.</p>
           </Empty>
         )}
+        {sorted.length > pageSize && (
+          <div className="pagination">
+            <button type="button" disabled={page <= 1} onClick={() => setPage(page - 1)}>
+              Previous
+            </button>
+            <span>
+              Page {page} · {sorted.length} patients
+            </span>
+            <button type="button" disabled={page * pageSize >= sorted.length} onClick={() => setPage(page + 1)}>
+              Next
+            </button>
+          </div>
+        )}
       </section>
-    </>
+    </div>
   );
 }
+
+const CLINIC_FIELD_LABELS: Record<'name' | 'tagline' | 'address' | 'phone' | 'email' | 'hoursLabel', string> = {
+  name: 'Clinic name',
+  tagline: 'Tagline',
+  address: 'Address',
+  phone: 'Reception phone',
+  email: 'Public email',
+  hoursLabel: 'Operating hours summary',
+};
+const RULE_FIELD_LABELS: Record<'bookingWindowDays' | 'cancellationHours' | 'responseHours', string> = {
+  bookingWindowDays: 'Advance booking window (days)',
+  cancellationHours: 'Self-service change cutoff (hours)',
+  responseHours: 'Target support response (hours)',
+};
 
 export function StaffSettings() {
   const { clinic, refresh } = useClinic();
   const [form, setForm] = useState<Clinic | null>(null);
+  const [initialJson, setInitialJson] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [tab, setTab] = useState<'settings' | 'poster'>('settings');
   const [copiedUrl, setCopiedUrl] = useState('');
+  const [newHoliday, setNewHoliday] = useState('');
 
   useEffect(() => {
-    if (clinic) setForm(structuredClone(clinic));
+    if (clinic) {
+      const cloned = structuredClone(clinic);
+      setForm(cloned);
+      setInitialJson(JSON.stringify(cloned));
+    }
   }, [clinic]);
 
   if (!form) return <PageLoading />;
+
+  const dirty = initialJson !== '' && JSON.stringify(form) !== initialJson;
 
   const origin = typeof window !== 'undefined' ? window.location.origin : '';
   const bookingUrl = `${origin}/book`;
@@ -875,6 +1278,34 @@ export function StaffSettings() {
       setCopiedUrl(url);
       window.setTimeout(() => setCopiedUrl(prev => (prev === url ? '' : prev)), 2000);
     });
+  }
+
+  function addDoctor() {
+    if (!form) return;
+    const slug = `dr-new-${Date.now().toString(36).slice(-4)}`;
+    setForm({
+      ...form,
+      doctors: [
+        ...form.doctors,
+        {
+          id: slug,
+          name: 'New doctor',
+          initials: 'ND',
+          specialty: 'Family medicine',
+          qualifications: 'MBBS',
+          bio: 'Add a short clinic-approved introduction before publishing.',
+          experience: 5,
+          languages: ['English', 'Hindi'],
+          color: '#2563EB',
+          fees: { consultation: 700, follow_up: 450 },
+          durations: { consultation: 30, follow_up: 15 },
+          days: [1, 2, 3, 4, 5],
+          hours: [{ start: '09:00', end: '13:00' }],
+          active: true,
+        },
+      ],
+    });
+    setSaved(false);
   }
 
   return (
@@ -983,23 +1414,49 @@ export function StaffSettings() {
           <div className="form-grid">
             {(['name', 'tagline', 'address', 'phone', 'email', 'hoursLabel'] as const).map(k => (
               <div key={k}>
-                <label htmlFor={k}>{label(k)}</label>
-                <input id={k} value={form[k]} onChange={e => setForm({ ...form, [k]: e.target.value })} />
+                <label htmlFor={k}>{CLINIC_FIELD_LABELS[k]}</label>
+                <input id={k} value={form[k]} onChange={e => { setForm({ ...form, [k]: e.target.value }); setSaved(false); }} />
               </div>
             ))}
           </div>
         </div>
 
         <div className="staff-card settings-section">
-          <h2>Doctors, hours &amp; fees</h2>
-          <p>Changes that conflict with confirmed visits are rejected atomically. No booking is silently removed.</p>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2>Doctors, hours &amp; fees</h2>
+              <p>Changes that conflict with confirmed visits are rejected atomically. No booking is silently removed.</p>
+            </div>
+            <button type="button" className="btn outline small" onClick={addDoctor}>
+              <UserPlus size={14} /> Add doctor
+            </button>
+          </div>
           {form.doctors.map((d, index) => (
-            <details key={d.id} className="doctor-settings" open>
-              <summary>
-                {d.name} · {d.specialty}
+            <details key={d.id} className="doctor-settings" open={index === 0 || !d.active}>
+              <summary className="flex items-center justify-between gap-2">
+                <span>{d.name} · {d.specialty}</span>
+                <span className={d.active ? 'rounded-full bg-[#ECFDF5] px-2 py-0.5 text-[10px] font-semibold text-[#059669]' : 'rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#64748B]'}>
+                  {d.active ? 'Active' : 'Inactive'}
+                </span>
               </summary>
+              <div className="mb-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2 text-xs">
+                <label className="check-label !m-0">
+                  <input
+                    type="checkbox"
+                    checked={d.active}
+                    onChange={e =>
+                      setForm({
+                        ...form,
+                        doctors: form.doctors.map((x, i) => (i === index ? { ...x, active: e.target.checked } : x)),
+                      })
+                    }
+                  />
+                  Available for booking (deactivating is rejected if future visits exist)
+                </label>
+                <span className="font-mono text-[11px] text-[#64748B]">ID: {d.id}</span>
+              </div>
               <div className="form-grid">
-                {(['name', 'specialty'] as const).map(k => (
+                {(['name', 'specialty', 'qualifications'] as const).map(k => (
                   <div key={k}>
                     <label>
                       {label(k)}
@@ -1015,6 +1472,23 @@ export function StaffSettings() {
                     </label>
                   </div>
                 ))}
+                <div>
+                  <label>
+                    Experience (years)
+                    <input
+                      type="number"
+                      min="0"
+                      max="80"
+                      value={d.experience}
+                      onChange={e =>
+                        setForm({
+                          ...form,
+                          doctors: form.doctors.map((x, i) => (i === index ? { ...x, experience: Number(e.target.value) } : x)),
+                        })
+                      }
+                    />
+                  </label>
+                </div>
                 {(['consultation', 'follow_up'] as const).map(t => (
                   <div key={t}>
                     <label>
@@ -1136,7 +1610,7 @@ export function StaffSettings() {
             {(['bookingWindowDays', 'cancellationHours', 'responseHours'] as const).map(k => (
               <div key={k}>
                 <label>
-                  {label(k)}
+                  {RULE_FIELD_LABELS[k]}
                   <input
                     type="number"
                     value={form[k]}
@@ -1146,21 +1620,50 @@ export function StaffSettings() {
               </div>
             ))}
           </div>
-          <label>
-            Closed dates (comma-separated YYYY-MM-DD)
-            <input
-              value={form.holidays.join(', ')}
-              onChange={e =>
-                setForm({
-                  ...form,
-                  holidays: e.target.value
-                    .split(',')
-                    .map(x => x.trim())
-                    .filter(Boolean),
-                })
-              }
-            />
-          </label>
+          <div className="space-y-2">
+            <label htmlFor="add-holiday-date">Closed dates / clinic holidays</label>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                id="add-holiday-date"
+                type="date"
+                value={newHoliday}
+                onChange={e => setNewHoliday(e.target.value)}
+                className="w-auto"
+              />
+              <button
+                type="button"
+                className="btn outline small"
+                disabled={!newHoliday || form.holidays.includes(newHoliday)}
+                onClick={() => {
+                  if (!newHoliday) return;
+                  setForm({ ...form, holidays: [...form.holidays, newHoliday].sort() });
+                  setNewHoliday('');
+                  setSaved(false);
+                }}
+              >
+                <Plus size={14} /> Add closed date
+              </button>
+            </div>
+            {form.holidays.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {form.holidays.map(h => (
+                  <span key={h} className="inline-flex items-center gap-1.5 rounded-full border border-[#CBD5E1] bg-[#F8FAFC] px-2.5 py-1 font-mono text-xs text-[#0F172A]">
+                    {h}
+                    <button
+                      type="button"
+                      aria-label={`Remove holiday ${h}`}
+                      onClick={() => setForm({ ...form, holidays: form.holidays.filter(x => x !== h) })}
+                      className="text-[#64748B] hover:text-[#B91C1C]"
+                    >
+                      <Trash2 size={12} />
+                    </button>
+                  </span>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#64748B]">No closed dates configured.</p>
+            )}
+          </div>
           <label>
             Clinic-approved immediate-help message
             <textarea
@@ -1169,7 +1672,10 @@ export function StaffSettings() {
             />
           </label>
           <p className="notice">
-            Raw audio retention: off. Full transcript retention: off. Clinical intake is shared only after patient approval. Staff account provisioning is server configuration, not a public role picker.
+            Raw audio retention: off. Full transcript retention: off. Clinical intake is shared only after patient approval. Manage staff accounts in{' '}
+            <Link href="/staff/team" className="font-semibold text-[#2563EB] hover:underline">
+              Staff &amp; team
+            </Link>.
           </p>
         </div>
 
@@ -1179,9 +1685,14 @@ export function StaffSettings() {
             <Check size={18} /> Clinic settings saved.
           </div>
         )}
-        <button className="btn primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Save clinic settings'}
-        </button>
+        <div className="sticky bottom-3 z-20 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#E2E8F0] bg-white/95 px-4 py-3 shadow-lg backdrop-blur">
+          <span className="text-xs font-medium text-[#475569]">
+            {dirty ? 'Unsaved changes — save to update the live booking calendar.' : 'All settings match the live clinic configuration.'}
+          </span>
+          <button className="btn primary small" disabled={busy || !dirty}>
+            {busy ? 'Saving…' : 'Save clinic settings'}
+          </button>
+        </div>
       </form>
       )}
     </>

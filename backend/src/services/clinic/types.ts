@@ -30,6 +30,7 @@ export interface Doctor {
         end: string;
     }[];
     active: boolean;
+    demo?: boolean;
 }
 export interface ClinicConfig {
     id: string;

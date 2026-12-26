@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, ArrowUpRight, Inbox, MessageCircle, PhoneCall, Send, ShieldCheck, Search, Stethoscope, Check } from 'lucide-react';
-import { api, Appointment, ClinicRequest, Draft, Patient, formatDate, formatTime, localDate, label } from '@/api/clinic';
+import { api, Appointment, ClinicRequest, Draft, Patient, addDays, formatDate, formatTime, localDate, label } from '@/api/clinic';
 import { useClinic, ErrorBox, PageLoading, Empty, Status } from './provider';
 import { ReceptionGrant } from './reception-grant';
 import { BookingDialog } from './booking-dialog';
@@ -143,7 +143,7 @@ export function StaffRequests({ initialCategory = '', initialStatus = '', initia
     q.set('category', category); if (status)
     q.set('status', status); if (owner)
     q.set('owner', owner); if (search)
-    q.set('search', search); setBusy(true); void api<ClinicRequest[]>(`/requests?${q}`).then(setRows).catch(e => setError(e.message)).finally(() => setBusy(false)); }, [category, status, owner, search]); const allowed = actor?.role === 'clinical' ? ['clinical'] : actor?.role === 'reception' ? ['scheduling'] : actor?.role === 'billing' ? ['billing'] : actor?.role === 'records' ? ['records'] : ['scheduling', 'billing', 'complaint']; return <><div className="staff-page-heading"><div><span className="eyebrow">A CLEAR OWNER. A VISIBLE NEXT STEP.</span><h1>Requests inbox</h1><p>Only the categories permitted to your role. Clinical and billing work remain separate.</p></div><Inbox size={28}/></div><div className="records-filters"><div className="search-input"><Search size={16}/><input aria-label="Search requests" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search reference or patient…"/></div><select aria-label="Request category" value={category} onChange={e => setCategory(e.target.value)}><option value="">All permitted categories</option>{allowed.map(c => <option key={c} value={c}>{label(c)}</option>)}</select><select aria-label="Request status" value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{['received', 'assigned', 'in_progress', 'waiting_patient', 'waiting_clinic', 'contact_attempted', 'resolved', 'completed'].map(s => <option key={s} value={s}>{label(s)}</option>)}</select><select aria-label="Request owner" value={owner} onChange={e => setOwner(e.target.value)}><option value="">All owners</option><option value="unassigned">Unassigned</option><option value={actor?.id}>Assigned to me</option></select><span>{rows.length} permitted records</span></div>{error && <ErrorBox message={error}/>}<div className="staff-card">{busy ? <PageLoading /> : rows.length ? <div className="table-scroll"><table className="records-table"><thead><tr><th>Request / patient</th><th>Category</th><th>Status</th><th>Owner / age</th><th>Next action</th><th /></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td><strong>{r.reference}</strong><small>{r.patientName}</small></td><td>{label(r.category)}</td><td><Status value={r.status}/></td><td>{r.ownerId ? 'Assigned' : 'Needs owner'}<small>{Math.max(0, Math.floor((Date.now() - Date.parse(r.createdAt)) / 3600000))} hours open</small></td><td>{r.nextAction}</td><td><Link className="icon-button" aria-label={`Open ${r.reference}`} href={`/staff/requests/${r.id}`}><ArrowRight size={17}/></Link></td></tr>)}</tbody></table></div> : <Empty title="No matching requests"><p>Submitted patient requests appear in the responsible team’s queue.</p></Empty>}</div></>; }
+    q.set('search', search); setBusy(true); void api<ClinicRequest[]>(`/requests?${q}`).then(setRows).catch(e => setError(e.message)).finally(() => setBusy(false)); }, [category, status, owner, search]); const allowed = actor?.role === 'clinical' ? ['clinical'] : actor?.role === 'reception' ? ['scheduling'] : actor?.role === 'billing' ? ['billing'] : actor?.role === 'records' ? ['records'] : ['scheduling', 'billing', 'complaint']; return <><div className="staff-page-heading"><div><span className="eyebrow">A CLEAR OWNER. A VISIBLE NEXT STEP.</span><h1>Requests inbox</h1><p>Only the categories permitted to your role. Clinical and billing work remain separate.</p></div><Inbox size={28}/></div><div className="records-filters"><div className="search-input"><Search size={16}/><input aria-label="Search requests" value={search} onChange={e => setSearch(e.target.value)} placeholder="Search reference or patient…"/></div><select aria-label="Request category" className="h-10 whitespace-nowrap" value={category} onChange={e => setCategory(e.target.value)}><option value="">All categories</option>{allowed.map(c => <option key={c} value={c}>{label(c)}</option>)}</select><select aria-label="Request status" className="h-10 whitespace-nowrap" value={status} onChange={e => setStatus(e.target.value)}><option value="">All statuses</option>{['received', 'assigned', 'in_progress', 'waiting_patient', 'waiting_clinic', 'contact_attempted', 'resolved', 'completed'].map(s => <option key={s} value={s}>{label(s)}</option>)}</select><select aria-label="Request owner" className="h-10 whitespace-nowrap" value={owner} onChange={e => setOwner(e.target.value)}><option value="">All owners</option><option value="unassigned">Unassigned</option><option value={actor?.id}>Assigned to me</option></select><span>{rows.length} {rows.length === 1 ? 'record' : 'records'}</span></div>{error && <ErrorBox message={error}/>}<div className="staff-card">{busy ? <PageLoading /> : rows.length ? <div className="table-scroll"><table className="records-table"><thead><tr><th>Request / patient</th><th>Category</th><th>Status</th><th>Owner / age</th><th>Next action</th><th /></tr></thead><tbody>{rows.map(r => <tr key={r.id}><td><strong>{r.reference}</strong><small>{r.patientName}</small></td><td>{label(r.category)}</td><td><Status value={r.status}/></td><td>{r.ownerId ? 'Assigned' : 'Needs owner'}<small>{Math.max(0, Math.floor((Date.now() - Date.parse(r.createdAt)) / 3600000))} hours open</small></td><td>{r.nextAction}</td><td><Link className="icon-button" aria-label={`Open ${r.reference}`} href={`/staff/requests/${r.id}`}><ArrowRight size={17}/></Link></td></tr>)}</tbody></table></div> : <Empty title="No matching requests"><p>Submitted patient requests appear in the responsible team’s queue.</p></Empty>}</div></>; }
 export function DoctorDay() {
   const { actor, clinic } = useClinic();
   const [appointments, setAppointments] = useState<Appointment[]>([]);
@@ -210,13 +210,26 @@ export function DoctorDay() {
             Assigned visits, patient-approved intake notes, and private callbacks.
           </p>
         </div>
-        <input
-          aria-label="Doctor day date"
-          type="date"
-          className="doctor-date"
-          value={date}
-          onChange={e => setDate(e.target.value)}
-        />
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className="btn outline small" onClick={() => setDate(addDays(date, -1))}>
+            Prev
+          </button>
+          <input
+            aria-label="Doctor day date"
+            type="date"
+            className="doctor-date"
+            value={date}
+            onChange={e => setDate(e.target.value)}
+          />
+          <button type="button" className="btn outline small" onClick={() => setDate(addDays(date, 1))}>
+            Next
+          </button>
+          {date !== localDate() && (
+            <button type="button" className="btn quiet small" onClick={() => setDate(localDate())}>
+              Today
+            </button>
+          )}
+        </div>
       </div>
 
       {error && <ErrorBox message={error} />}
@@ -348,6 +361,9 @@ export function DoctorDay() {
                 )}
                 <Link className="btn outline" href={`/staff/appointments/${activeVisit.id}`}>
                   Open full visit record <ArrowRight size={15} />
+                </Link>
+                <Link className="btn quiet" href={`/staff/patients/${activeVisit.patientId}`}>
+                  Patient timeline <ArrowRight size={15} />
                 </Link>
               </div>
 
