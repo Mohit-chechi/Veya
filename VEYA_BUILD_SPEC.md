@@ -148,7 +148,7 @@ All mutating routes enforce exact `req.headers.origin === env.FRONTEND_ORIGIN` (
 
 | # | Theme | Current Location | Disposition |
 |---|---|---|---|
-| 1 | Warm Ivory (`#F6F4EF`) + Muted Teal (`#0F5C4D`) | [CURAAI_BLUEPRINT.md](docs/CURAAI_BLUEPRINT.md), [FRONTEND_UI_GUIDE.md](docs/FRONTEND_UI_GUIDE.md) | Retired (mark docs historical) |
+| 1 | Warm Ivory (`#F6F4EF`) + Muted Teal (`#0F5C4D`) | [CURAAI_BLUEPRINT.md](docs/archive/CURAAI_BLUEPRINT.md), [FRONTEND_UI_GUIDE.md](docs/FRONTEND_UI_GUIDE.md) | Retired (archived) |
 | 2 | Bright Clinical Blue (`#2563EB`) + Magic UI + Navy | [.agents/skills/veya-frontend/SKILL.md](.agents/skills/veya-frontend/SKILL.md) | Retired (update `SKILL.md` after ref images land) |
 | 3 | **Porcelain Gallery & Obsidian** (`#FDFCFC`, `#0B0B0C`, `#0D0C0B` espresso stage, `Space Grotesk` + `Inter` + `JetBrains Mono`) | Preserved on branch `checkpoint/pre-veya-v1-migration` (`3f9355b`); currently still in `globals.css` until V1.2 code migration | **RETIRED** (pending V1.2 stylesheet replacement) |
 | 4 | **Veya Three-Surface Luminous System — common `#2563EB` accent across 3 distinct surface identities** | Saved in `docs/design-references/` and documented in [DESIGN.md](DESIGN.md) | **Ref A, Ref B & Ref C all APPROVED** |

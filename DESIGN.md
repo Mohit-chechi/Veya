@@ -65,5 +65,5 @@
 
 ## Media, Accessibility & Honesty Rules
 - Demo images in `frontend/public/images/` (`hero-voice.jpg`, `clinic-space.jpg`, `doctor-meera.jpg`, `doctor-arjun.jpg`, `doctor-naina.jpg`) are **fictional demo assets** while `clinic.demo === true`. Replace with clinic-owned photos or `doctor.initials` before any real pilot.
-- Body figures (`/body-guide` in V1, `/my/body-map` in V2) are clean, lightweight **inline SVG** educational navigation aids — zero 3D/WebGL, keyboard + text-list alternative required, explicitly labeled *"Not a medical scan or diagnosis"*.
+- Body figures (`/body-guide` in V1, `/my/body-map` in V2) may use a strictly **lazy-loaded** interactive 3D anatomy viewer (`three` + `@react-three/fiber` + `@react-three/drei` with a verified CC-BY/CC0 anatomical GLB and attribution), **only on `/body-guide` and `/my/body-map`**, with a lightweight **accessible non-3D keyboard + text-list alternative**, WebGL fallback, reduced-motion support, and explicit label *"Not a medical scan or diagnosis"*. All other routes remain zero-3D.
 - Icons: `lucide-react` only (no emoji UI icons). Charts: `recharts` with tabular fallback and plain-language summary sentence.

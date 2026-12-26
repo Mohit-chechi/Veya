@@ -8,9 +8,9 @@ Veya is an India-based (`Asia/Kolkata`), single-clinic appointment booking and p
 
 ## Core Surfaces (Three Distinct Visual Identities, Shared `#2563EB` Accent)
 
-1. **Public website (`/`–`/verify`)** — Reference A (blue, lavender, coral): clinic discovery, `/services`, static educational `/body-guide`, URL-filterable `/doctors`, `/clinic`, `/help`, `/privacy`, and `/verify` passwordless email OTP sign-in.
-2. **Patient portal (`/my/*`)** — Reference B (mint, ice blue, white): granted upcoming appointments, `.ics` calendar export, WhatsApp plain-text share, printable receipts, support request threads, and honest empty states for unrecorded clinical data.
-3. **Staff & clinical workspace (`/staff/*`)** — Reference C (neutral operational `#F4F6F8` / `#FFFFFF` with restrained `#2563EB` accents): strict five-role isolation across `reception`, `clinical`, `billing`, `records`, and `manager`.
+1. **Public website (`/`–`/verify`)** — Reference A (blue, lavender, coral): clinic discovery, Concept A `veya` SVG logo & favicon, `/services`, interactive lazy-loaded CC BY 4.0 3D anatomy `/body-guide` (with accessible 2D SVG outline & searchable 13-tag fallback), URL-filterable `/doctors` (`10` demo doctors across `10` specialities), `/clinic`, `/help`, `/privacy`, and `/verify` passwordless email OTP sign-in.
+2. **Patient portal (`/my/*`)** — Reference B (mint, ice blue, white): granted upcoming appointments, `.ics` calendar export, WhatsApp plain-text share, printable receipts, support request threads, interactive 3D/2D `/my/body-map`, and honest empty states for unrecorded clinical data.
+3. **Staff & clinical workspace (`/staff/*`)** — Reference C (neutral operational `#F4F6F8` / `#FFFFFF` with restrained `#2563EB` accents): strict five-role isolation across `reception`, `clinical`, `billing`, `records`, and `manager`, including live operational overview (`/staff`) and manager-only managed staff directory (`/staff/team`).
 4. **Booking & Voice Studio (`/book`, `/assistant`)** — Shared server-owned versioned `BookingDraft` edited simultaneously by live Gemini Live voice, typed input, and UI clicks, with an inline 5-rule confirmation dialog, bounded in-memory last-TTS PCM `Repeat` replay, `Hinglish | English` toggle, and `112` emergency pause.
 
 ---
@@ -70,10 +70,11 @@ Root scripts (`package.json`) mirror `.github/workflows/ci.yml`:
 npm run typecheck      # Backend tsc --noEmit + Frontend next typegen & tsc --noEmit
 npm run lint           # Frontend oxlint
 npm run build          # Production build for backend & frontend
-npm run test:backend   # Offline backend suites incl. 6 security tests & V2 slot locks
+npm run test:backend   # Offline backend suites incl. 10 security tests, 10 staff lifecycle tests & V2 slot locks
 npm run test:frontend  # Offline AudioWorklet, PCM resampler, lifecycle & streaming tests
 npm test               # Runs test:backend + test:frontend
 npm run test:e2e       # Playwright E2E across public, OTP + V2 companion, and 5 staff roles
+node scripts/ui-gate.mjs # Static Layer 1 UI checks (0 failures target)
 ```
 
 Generate a production staff account hash (`CURAAI_STAFF_ACCOUNTS`):
@@ -98,5 +99,6 @@ npm --prefix backend exec -- tsx src/scripts/clinic/test-slot-locks.ts --mongo
 - [`VEYA_BUILD_SPEC.md`](VEYA_BUILD_SPEC.md) — Authoritative V1 / V2 / V3 roadmap, API surface, role matrix, and tech-debt tracker (`TD-01`–`TD-15`).
 - [`DESIGN.md`](DESIGN.md) — Approved three-surface visual system and design references (`docs/design-references/`).
 - [`docs/MASTER_WORK_PLAN.md`](docs/MASTER_WORK_PLAN.md) — Historical master plan & engineering backlog.
-- [`docs/CURAAI_IMPLEMENTATION.md`](docs/CURAAI_IMPLEMENTATION.md) — Underlying CuraAI clinic setup & legacy CallSathi voice engine history.
+- [`docs/archive/CURAAI_IMPLEMENTATION.md`](docs/archive/CURAAI_IMPLEMENTATION.md) — Archived CuraAI clinic setup & legacy CallSathi voice engine history.
+- [`DEAD-CODE-REPORT.md`](DEAD-CODE-REPORT.md) — Codebase hygiene audit, Chunk 3 CallSathi dependency map, and cleanup record.
 - [`backend/README.md`](backend/README.md) — Backend environment and script reference.

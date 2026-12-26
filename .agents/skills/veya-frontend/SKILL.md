@@ -22,7 +22,7 @@ Read only the relevant sections of:
 ## Stack & Design Rules
 
 1. **Existing Stack Only:** Next.js `16.5`, React `19.3`, Tailwind CSS v4 (`frontend/src/app/globals.css`), `shadcn/ui` (`components.json`), `radix-ui`, `lucide-react`, `recharts`, and `motion/react` (`motion@^15.0.2`).
-2. **Forbidden Libraries:** Do **NOT** install LiveKit (`@livekit/components-react`), GSAP (`ScrambleTextPlugin`), Tremor (`@tremor/react`), `assistant-ui`, `cult-ui`, `Aceternity`, `8bitcn`, `shadcn.io` Pro blocks, or heavy 3D/WebGL packages.
+2. **Forbidden Libraries:** Do **NOT** install LiveKit (`@livekit/components-react`), GSAP (`ScrambleTextPlugin`), Tremor (`@tremor/react`), `assistant-ui`, `cult-ui`, `Aceternity`, `8bitcn`, `shadcn.io` Pro blocks, or heavy 3D/WebGL packages **except** strictly lazy-loaded `three`, `@react-three/fiber`, and `@react-three/drei` scoped exclusively to `/body-guide` and `/my/body-map` (with non-3D accessible list fallback, `prefers-reduced-motion` guard, and WebGL fallback).
 3. **Visual System (`DESIGN.md` — Veya Three-Surface Luminous System):**
    - **Unified brand accent, THREE distinct surface identities** — do **not** flatten all three into one generic blue theme!
    - **Public (`/`–`/verify`, APPROVED):** Follow `reference-a-public-landing.jpg` — **blue, lavender, and coral** storytelling (white nav, blue/coral/lavender hero gradient, `#EFF6FF` ice-blue panels, rounded white doctor/service cards, `#0B1220` navy footer). Zero fake metrics or ratings.
