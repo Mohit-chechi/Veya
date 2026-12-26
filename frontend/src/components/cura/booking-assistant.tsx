@@ -58,7 +58,7 @@ export function CopyBookingChat({ lines }: { lines: ConversationLine[] }) {
     <div className="veya-copy-chat">
       <button
         type="button"
-        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#2F2D29] px-2.5 text-[11px] font-medium text-[#C8C5BE] transition hover:bg-white/10 hover:text-white disabled:opacity-40"
+        className="inline-flex h-7 items-center gap-1.5 rounded-full border border-[#334155] px-2.5 text-[11px] font-medium text-[#CBD5E1] transition hover:bg-white/10 hover:text-white disabled:opacity-40"
         onClick={() => void copyChat()}
         disabled={!lines.length}
       >
