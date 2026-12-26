@@ -21,6 +21,8 @@ import {
 import { api, Appointment, Patient, formatDate, formatTime, label } from '@/api/clinic';
 import { cn } from '@/lib/utils';
 import { AREA_META, metaForTag, tagForSlug } from './body-areas';
+import { AnatomyStage } from './anatomy-viewer-loader';
+import { BodyOutlineSvg } from './body-outline-svg';
 import { Empty, ErrorBox, PageLoading, Status, useClinic } from './provider';
 
 interface PatientConcern {
@@ -354,9 +356,9 @@ export function PatientBodyMap() {
         </form>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[0.9fr_1.1fr]">
-        {/* Interactive Front/Back SVG */}
-        <div className="rounded-[24px] border border-[#E2E8F0] bg-[linear-gradient(155deg,#EFF6FF_0%,#F2FAF7_60%,#FFFFFF_100%)] p-6 shadow-[0_10px_30px_rgba(15,23,42,0.04)]">
+      <div className="grid min-w-0 gap-6 lg:grid-cols-[0.9fr_1.1fr]">
+        {/* Interactive 3D / 2D Body Map */}
+        <div className="min-w-0 overflow-hidden rounded-[24px] border border-[#E2E8F0] bg-[linear-gradient(155deg,#EFF6FF_0%,#F2FAF7_60%,#FFFFFF_100%)] p-4 shadow-[0_10px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-bold text-[#0F172A]">Area outline</h2>
@@ -381,44 +383,29 @@ export function PatientBodyMap() {
             </div>
           </div>
 
-          <div className="mx-auto mt-5 flex max-w-[280px] items-center justify-center">
-            <svg viewBox="0 0 240 420" className="h-auto w-full max-w-[250px]" role="img" aria-label={`Interactive ${view} educational body map`}>
-              <g fill="#E0F2FE" fillOpacity="0.65" stroke="#60A5FA" strokeWidth="1.8" strokeLinejoin="round">
-                <circle cx="120" cy="52" r="26" />
-                <rect x="108" y="78" width="24" height="18" rx="6" />
-                <path d="M84 96 C92 92 148 92 156 96 C168 102 174 120 178 164 L184 222 C185 230 173 232 171 224 L162 172 L156 144 L154 228 L148 390 C148 398 130 398 128 390 L122 252 L118 252 L112 390 C110 398 92 398 92 390 L86 228 L84 144 L78 172 L69 224 C67 232 55 230 56 222 L62 164 C66 120 72 102 84 96 Z" />
-              </g>
-              {view === 'back' && <line x1="120" y1="96" x2="120" y2="210" stroke="#3B82F6" strokeDasharray="4 4" strokeWidth="1.5" />}
-              {pins.map(pin => {
-                const count = counts.get(pin.tag) || 0;
-                const active = selectedTag === pin.tag;
-                return (
-                  <g
-                    key={pin.tag}
-                    transform={`translate(${pin.cx}, ${pin.cy})`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`${pin.tag}: ${count} open notes`}
-                    onClick={() => setSelectedTag(pin.tag)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedTag(pin.tag);
-                      }
-                    }}
-                    className="cursor-pointer outline-none"
-                  >
-                    <circle r={active ? 15 : 11} fill={count > 0 || active ? '#2563EB' : '#FFFFFF'} fillOpacity={count > 0 || active ? 0.2 : 0.85} />
-                    <circle r={count > 0 ? 9 : 6} fill={count > 0 ? '#2563EB' : '#0EA5E9'} stroke="#FFFFFF" strokeWidth="2.2" />
-                    {count > 0 && (
-                      <text textAnchor="middle" dy="3.5" fontSize="9" fontWeight="700" fill="#FFFFFF">
-                        {count}
-                      </text>
-                    )}
-                  </g>
-                );
-              })}
-            </svg>
+          <div className="mt-4">
+            <AnatomyStage
+              compact
+              selectedTag={selectedTag}
+              allowedTags={allowedTags}
+              noteCounts={Object.fromEntries(counts)}
+              view={view}
+              onViewChange={setView}
+              onSelectTag={tag => setSelectedTag(tag)}
+              fallback2D={
+                <div className="mx-auto flex max-w-[280px] flex-col items-center justify-center py-2">
+                  <BodyOutlineSvg
+                    view={view}
+                    pins={pins}
+                    selectedTag={selectedTag}
+                    noteCounts={counts}
+                    maxWidthClass="max-w-[250px]"
+                    ariaLabel={`Interactive ${view} educational body map`}
+                    onSelect={tag => setSelectedTag(tag)}
+                  />
+                </div>
+              }
+            />
           </div>
           <p className="mt-3 text-center text-[11px] text-[#64748B]">
             Neutral educational outline · {concerns.filter(c => c.status === 'open').length} open notes recorded
@@ -426,7 +413,7 @@ export function PatientBodyMap() {
         </div>
 
         {/* Accessible region directory */}
-        <div className="rounded-[24px] border border-[#E2E8F0] bg-white p-6 shadow-[0_10px_30px_rgba(15,23,42,0.04)]">
+        <div className="min-w-0 rounded-[24px] border border-[#E2E8F0] bg-white p-4 shadow-[0_10px_30px_rgba(15,23,42,0.04)] sm:p-6">
           <div className="relative">
             <Search size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#64748B]" />
             <input

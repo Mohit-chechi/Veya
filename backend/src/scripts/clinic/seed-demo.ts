@@ -29,6 +29,15 @@ async function main() {
             brandingUpdated = true;
         }
 
+        // Idempotently append missing demo doctors without altering existing IDs or schedules.
+        let doctorsAdded = 0;
+        for (const doc of DEFAULT_CLINIC.doctors) {
+            if (!ledger.config.doctors.some(existing => existing.id === doc.id)) {
+                ledger.config.doctors.push({ ...doc, demo: true });
+                doctorsAdded++;
+            }
+        }
+
         const today = clinicDate();
         let nextWorkDay = addDays(today, 1);
         while (new Date(`${nextWorkDay}T12:00:00Z`).getUTCDay() === 0) {
@@ -172,7 +181,7 @@ async function main() {
             requestsAdded++;
         }
 
-        return { brandingUpdated, patientsAdded, appointmentsAdded, requestsAdded };
+        return { brandingUpdated, doctorsAdded, patientsAdded, appointmentsAdded, requestsAdded };
     });
 
     console.log('Seed complete:', summary);

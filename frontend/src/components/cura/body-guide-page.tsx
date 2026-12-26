@@ -12,6 +12,8 @@ import {
 } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { AREA_META, metaForTag } from './body-areas';
+import { AnatomyStage } from './anatomy-viewer-loader';
+import { BodyOutlineSvg } from './body-outline-svg';
 import { ErrorBox, PageLoading, useClinic } from './provider';
 
 export function BodyGuidePage() {
@@ -19,6 +21,7 @@ export function BodyGuidePage() {
   const [view, setView] = useState<'front' | 'back'>('front');
   const [search, setSearch] = useState('');
   const [selectedTag, setSelectedTag] = useState('Knee / leg');
+  const [selectedStructureLabel, setSelectedStructureLabel] = useState<string | null>(null);
 
   const allowedTags = clinic?.bodyAreas ?? AREA_META.map(a => a.tag);
   const availableAreas = useMemo(() => {
@@ -73,9 +76,9 @@ export function BodyGuidePage() {
         </div>
       </section>
 
-      <section className="mx-auto grid w-full max-w-[1280px] gap-6 px-4 pb-8 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
-        {/* Interactive Static Inline SVG Figure */}
-        <div className="rounded-[24px] border border-[#E2E8F0] bg-[linear-gradient(145deg,#EFF6FF_0%,#F2FAF7_60%,#FFFFFF_100%)] p-6 shadow-[0_10px_30px_rgba(15,23,42,0.05)]">
+      <section className="mx-auto grid w-full max-w-[1280px] min-w-0 gap-6 px-4 pb-8 sm:px-6 lg:grid-cols-[0.95fr_1.05fr] lg:px-8">
+        {/* Interactive 3D / 2D Body View */}
+        <div className="min-w-0 overflow-hidden rounded-[24px] border border-[#E2E8F0] bg-[linear-gradient(145deg,#EFF6FF_0%,#F2FAF7_60%,#FFFFFF_100%)] p-4 shadow-[0_10px_30px_rgba(15,23,42,0.05)] sm:p-6">
           <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="font-display text-lg font-bold text-[#0F172A]">Body View</h2>
@@ -100,62 +103,34 @@ export function BodyGuidePage() {
             </div>
           </div>
 
-          <div className="relative mx-auto mt-6 flex max-w-[300px] items-center justify-center">
-            <svg
-              viewBox="0 0 240 420"
-              className="h-auto w-full max-w-[270px]"
-              role="img"
-              aria-label={`Stylized ${view} human body outline with selectable intake grouping pins`}
-            >
-              {/* Soft stylized human silhouette */}
-              <g fill="#E0F2FE" fillOpacity="0.65" stroke="#60A5FA" strokeWidth="1.8" strokeLinejoin="round">
-                <circle cx="120" cy="52" r="26" />
-                <rect x="108" y="78" width="24" height="18" rx="6" />
-                <path d="M84 96 C92 92 148 92 156 96 C168 102 174 120 178 164 L184 222 C185 230 173 232 171 224 L162 172 L156 144 L154 228 L148 390 C148 398 130 398 128 390 L122 252 L118 252 L112 390 C110 398 92 398 92 390 L86 228 L84 144 L78 172 L69 224 C67 232 55 230 56 222 L62 164 C66 120 72 102 84 96 Z" />
-              </g>
-              {view === 'back' && (
-                <line x1="120" y1="96" x2="120" y2="210" stroke="#3B82F6" strokeDasharray="4 4" strokeWidth="1.5" />
-              )}
-
-              {visiblePins.map(pin => {
-                const isActive = selected.tag === pin.tag;
-                return (
-                  <g
-                    key={pin.tag}
-                    transform={`translate(${pin.cx}, ${pin.cy})`}
-                    role="button"
-                    tabIndex={0}
-                    aria-label={`Select intake area: ${pin.tag}`}
-                    aria-pressed={isActive}
-                    onClick={() => setSelectedTag(pin.tag)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter' || e.key === ' ') {
-                        e.preventDefault();
-                        setSelectedTag(pin.tag);
-                      }
+          <div className="mt-4">
+            <AnatomyStage
+              selectedTag={selected.tag}
+              allowedTags={allowedTags}
+              view={view}
+              onViewChange={setView}
+              onSelectTag={(tag, structureLabel) => {
+                setSelectedTag(tag);
+                setSelectedStructureLabel(structureLabel || null);
+              }}
+              fallback2D={
+                <div className="mx-auto flex max-w-[300px] flex-col items-center justify-center py-2">
+                  <BodyOutlineSvg
+                    view={view}
+                    pins={visiblePins}
+                    selectedTag={selected.tag}
+                    onSelect={tag => {
+                      setSelectedTag(tag);
+                      setSelectedStructureLabel(null);
                     }}
-                    className="cursor-pointer outline-none"
-                  >
-                    <circle
-                      r={isActive ? 16 : 12}
-                      fill={isActive ? '#2563EB' : '#FFFFFF'}
-                      fillOpacity={isActive ? 0.22 : 0.85}
-                    />
-                    <circle
-                      r={isActive ? 8 : 6}
-                      fill={isActive ? '#2563EB' : '#0EA5E9'}
-                      stroke="#FFFFFF"
-                      strokeWidth="2.5"
-                    />
-                  </g>
-                );
-              })}
-            </svg>
+                  />
+                  <p className="mt-3 text-center text-xs text-[#64748B]">
+                    Stylized educational outline · Not a medical scan or diagnosis.
+                  </p>
+                </div>
+              }
+            />
           </div>
-
-          <p className="mt-4 text-center text-xs text-[#64748B]">
-            Stylized educational outline · Not a medical scan, anatomy atlas, or diagnosis.
-          </p>
         </div>
 
         {/* Accessible Searchable Tag List + Selected Area Detail Panel */}
@@ -217,6 +192,11 @@ export function BodyGuidePage() {
               Selected intake grouping
             </span>
             <h2 className="mt-3 font-display text-2xl font-bold text-[#0F172A]">{selected.tag}</h2>
+            {selectedStructureLabel && (
+              <p className="mt-1 text-xs font-semibold text-[#2563EB]">
+                Picked structure in 3D: {selectedStructureLabel}
+              </p>
+            )}
             <p className="mt-2 text-sm leading-relaxed text-[#475569]">{selected.note}</p>
 
             <div className="mt-5 border-t border-[#F1F5F9] pt-4">

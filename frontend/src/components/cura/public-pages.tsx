@@ -18,12 +18,7 @@ import {
 import type { Doctor } from '@/api/clinic';
 import { getDoctorPhoto } from './doctor-media';
 import { ErrorBox, PageLoading, useClinic } from './provider';
-
-const services: Record<string, string[]> = {
-  'family medicine': ['General consultations', 'Preventive care visits', 'Ongoing health follow-ups'],
-  orthopaedics: ['Bone and joint concerns', 'Knee or shoulder consultations', 'Mobility and movement concerns'],
-  'internal medicine': ['Adult general consultations', 'Long-term condition reviews', 'Adult health follow-ups'],
-};
+import { specialtyInfoFor } from './specialties';
 
 function DoctorPortrait({
   doctor,
@@ -51,8 +46,13 @@ function DoctorPortrait({
     );
   }
   return (
-    <div className={`${frame} flex items-center justify-center font-display text-3xl font-bold text-[#1D4ED8]`}>
-      {doctor.initials}
+    <div className={`${frame} flex flex-col items-center justify-center gap-1.5 font-display text-3xl font-bold text-[#1D4ED8]`}>
+      <span>{doctor.initials}</span>
+      {doctor.demo && (
+        <span className="rounded-full bg-white/80 px-2.5 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-[#475569]">
+          No photo · Demo
+        </span>
+      )}
     </div>
   );
 }
@@ -62,9 +62,16 @@ export function DoctorCard({ doctor, demo = false }: { doctor: Doctor; demo?: bo
     <article className="flex flex-col overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white p-3.5 shadow-[0_10px_30px_rgba(15,23,42,0.05)] transition hover:-translate-y-0.5 hover:shadow-[0_16px_38px_rgba(37,99,235,0.1)]">
       <DoctorPortrait doctor={doctor} demo={demo} />
       <div className="flex flex-1 flex-col px-1.5 pt-4 pb-1">
-        <span className="inline-flex w-fit rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
-          {doctor.specialty}
-        </span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="inline-flex w-fit rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+            {doctor.specialty}
+          </span>
+          {doctor.demo && (
+            <span className="inline-flex w-fit rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+              Demo
+            </span>
+          )}
+        </div>
         <h3 className="mt-2.5 font-display text-lg font-bold text-[#0F172A]">
           <Link href={`/doctors/${doctor.id}`} className="hover:text-[#2563EB]">
             {doctor.name}
@@ -72,10 +79,13 @@ export function DoctorCard({ doctor, demo = false }: { doctor: Doctor; demo?: bo
         </h3>
         <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-[#64748B]">{doctor.bio}</p>
         <p className="mt-2.5 text-xs font-medium text-[#475569] tabular-nums">
-          {doctor.qualifications} · {doctor.experience} yrs · {doctor.languages.join(' · ')}
+          {doctor.demo && doctor.experience === 0
+            ? `${doctor.qualifications} · ${doctor.languages.join(' · ')}`
+            : `${doctor.qualifications} · ${doctor.experience} yrs · ${doctor.languages.join(' · ')}`}
         </p>
         <p className="mt-1 text-xs font-semibold text-[#0F172A] tabular-nums">
           Consultation ₹{doctor.fees.consultation} · Follow-up ₹{doctor.fees.follow_up}
+          {doctor.demo && doctor.experience === 0 ? ' · Sample schedule' : ''}
         </p>
         <div className="mt-auto flex items-center gap-2 pt-4">
           <Link
@@ -299,7 +309,7 @@ export function DoctorsPage({ doctorId }: { doctorId?: string }) {
       );
     }
 
-    const areas = services[doctor.specialty.toLowerCase()];
+    const areas = specialtyInfoFor(doctor.specialty)?.bookingItems;
 
     return (
       <div className="mx-auto w-full max-w-[1160px] px-4 py-10 sm:px-6 lg:px-8">
@@ -319,7 +329,9 @@ export function DoctorsPage({ doctorId }: { doctorId?: string }) {
                   {doctor.name}
                 </h1>
                 <p className="mt-1.5 text-sm font-medium text-[#475569]">
-                  {doctor.qualifications} · {doctor.experience} years’ experience
+                  {doctor.demo && doctor.experience === 0
+                    ? `${doctor.qualifications} · Sample demo schedule`
+                    : `${doctor.qualifications} · ${doctor.experience} years’ experience`}
                 </p>
                 <p className="mt-1 text-xs text-[#64748B]">
                   Languages: {doctor.languages.join(' · ')}
@@ -359,9 +371,9 @@ export function DoctorsPage({ doctorId }: { doctorId?: string }) {
               <p className="mt-2 flex items-center gap-1.5 text-xs text-[#64748B]">
                 <MapPin size={14} /> {clinic.address}
               </p>
-              {clinic.demo && (
+              {(clinic.demo || doctor.demo) && (
                 <p className="mt-3 text-xs text-amber-800">
-                  Demo doctor profile with representative stock photography (not a live regulatory claim).
+                  Demo doctor profile ({getDoctorPhoto(doctor) ? 'representative stock photo' : 'initials placeholder, no photograph'}) — not a real physician credential, verified experience claim, or live clinic schedule.
                 </p>
               )}
             </div>

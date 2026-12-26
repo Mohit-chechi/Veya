@@ -30,6 +30,7 @@ import {
   MessageSquare,
   Bell,
   History,
+  UserCog,
 } from 'lucide-react';
 import { api, Actor, Clinic } from '@/api/clinic';
 import { AppShell } from '@/components/app-shell';
@@ -130,30 +131,47 @@ function OfflineBanner() {
   );
 }
 
-export function Brand({ inverted = false }: { inverted?: boolean }) {
+export function Brand({
+  inverted = false,
+  iconOnly = false,
+}: {
+  inverted?: boolean;
+  iconOnly?: boolean;
+}) {
+  const chevronColor = inverted ? '#60A5FA' : '#2563EB';
+  const accentColor = inverted ? '#FFFFFF' : '#2563EB';
+
   return (
     <Link
       href="/"
       className={cn(
-        'inline-flex items-center gap-2 font-display text-[1.2rem] font-bold tracking-[-0.03em]',
+        'inline-flex shrink-0 items-center gap-2 font-display text-[1.32rem] font-bold leading-none tracking-[-0.035em]',
         inverted ? 'text-white' : 'text-[#0F172A]'
       )}
       aria-label="Veya home"
     >
-      <span
-        className={cn(
-          'inline-flex h-8 w-8 items-center justify-center rounded-xl',
-          inverted ? 'bg-[#2563EB] text-white' : 'bg-[#2563EB] text-white shadow-sm'
-        )}
+      <svg
+        viewBox="0 0 64 64"
+        fill="none"
+        className={cn(iconOnly ? 'h-7 w-7' : 'h-7.5 w-7.5', 'shrink-0')}
         aria-hidden="true"
       >
-        <svg viewBox="0 0 24 24" className="h-4.5 w-4.5" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M5 7l7 11 7-11" />
-        </svg>
-      </span>
-      <span>
-        veya<span className="text-[#2563EB]">.</span>
-      </span>
+        <path
+          d="M10 13L32 51L54 13"
+          stroke={chevronColor}
+          strokeWidth="7.2"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        />
+        <path
+          d="M25.24 19.97A9.4 9.4 0 0 1 38.76 19.97"
+          stroke={accentColor}
+          strokeWidth="4.2"
+          strokeLinecap="round"
+        />
+        <circle cx="32" cy="26.5" r="3.2" fill={accentColor} />
+      </svg>
+      {!iconOnly && <span>veya</span>}
     </Link>
   );
 }
@@ -164,6 +182,7 @@ const staffLinks = [
   { href: '/staff/requests', name: 'Requests', icon: Inbox, roles: ['reception', 'billing', 'records', 'manager', 'clinical'] },
   { href: '/staff/clinical', name: 'Doctor’s Day', icon: Stethoscope, roles: ['clinical'] },
   { href: '/staff/patients', name: 'Patient history', icon: Users, roles: ['reception', 'clinical', 'manager', 'records'] },
+  { href: '/staff/team', name: 'Staff & team', icon: UserCog, roles: ['manager'] },
   { href: '/staff/analytics', name: 'Analytics', icon: ChartNoAxesCombined, roles: ['manager'] },
   { href: '/staff/settings', name: 'Clinic settings', icon: Settings2, roles: ['manager'] },
 ];
@@ -205,20 +224,65 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
     const allowed = actor?.role ? staffLinks.filter(l => l.roles.includes(actor.role!)) : [];
     const activeLabel = staffLinks.find(l => (l.href === '/staff' ? path === l.href : path.startsWith(l.href)))?.name || 'Workspace';
 
-    return (
-      <div data-surface="staff" className={cn('staff-shell', collapsed && 'sidebar-collapsed')}>
-        <aside className="staff-sidebar no-print !bg-white !text-[#0F172A] !border-r !border-[#E2E8F0]">
-          <div className="staff-sidebar-head !border-b !border-[#E2E8F0]">
-            {!collapsed && <Brand />}
-            <button
-              type="button"
-              className="staff-collapse-btn !text-[#475569] hover:!bg-[#F1F5F9] hover:!text-[#0F172A]"
-              onClick={() => setCollapsed(v => !v)}
-              aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+    const renderStaffNav = (onNavigate?: () => void) => (
+      <nav aria-label="Staff navigation" className="mt-3 flex flex-col gap-1 px-2">
+        {allowed.map(({ href, name, icon: Icon }) => {
+          const active = href === '/staff' ? path === href : path.startsWith(href);
+          return (
+            <Link
+              key={href}
+              href={href}
+              onClick={onNavigate}
+              title={collapsed && !onNavigate ? name : undefined}
+              className={cn(
+                'flex items-center gap-2.5 rounded-full px-3 py-2 text-sm font-medium transition',
+                collapsed && !onNavigate && 'justify-center px-0',
+                active
+                  ? 'bg-[#EFF6FF] text-[#1D4ED8]'
+                  : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
+              )}
             >
-              {collapsed ? <PanelLeftOpen size={17} /> : <PanelLeftClose size={17} />}
-            </button>
+              <Icon size={17} className="shrink-0" aria-hidden="true" />
+              {(!collapsed || Boolean(onNavigate)) && <span>{name}</span>}
+            </Link>
+          );
+        })}
+      </nav>
+    );
+
+    const signOutStaff = async () => {
+      await api('/auth/sign-out', { method: 'POST', body: {} });
+      router.push('/staff/sign-in');
+    };
+
+    return (
+      <div data-surface="staff" className={cn('staff-shell !flex !w-full min-w-0', collapsed && 'sidebar-collapsed')}>
+        <aside className={cn('staff-sidebar no-print !hidden lg:!flex !bg-white !text-[#0F172A] !border-r !border-[#E2E8F0]', collapsed ? 'lg:!w-[72px]' : 'lg:!w-[236px]')}>
+          <div className={cn('staff-sidebar-head !border-b !border-[#E2E8F0]', collapsed && 'justify-center px-2')}>
+            <Brand iconOnly={collapsed} />
+            {!collapsed && (
+              <button
+                type="button"
+                className="staff-collapse-btn !text-[#475569] hover:!bg-[#F1F5F9] hover:!text-[#0F172A]"
+                onClick={() => setCollapsed(v => !v)}
+                aria-label="Collapse sidebar"
+              >
+                <PanelLeftClose size={17} />
+              </button>
+            )}
           </div>
+          {collapsed && (
+            <div className="mt-2 flex justify-center">
+              <button
+                type="button"
+                className="staff-collapse-btn !text-[#475569] hover:!bg-[#F1F5F9] hover:!text-[#0F172A]"
+                onClick={() => setCollapsed(false)}
+                aria-label="Expand sidebar"
+              >
+                <PanelLeftOpen size={17} />
+              </button>
+            </div>
+          )}
           {!collapsed && (
             <div className="mx-3 mt-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs">
               <strong className="block font-semibold text-[#0F172A]">{clinic?.name || 'Veya Clinic'}</strong>
@@ -227,28 +291,8 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
               </span>
             </div>
           )}
-          <nav aria-label="Staff navigation" className="mt-3 flex flex-col gap-1 px-2">
-            {allowed.map(({ href, name, icon: Icon }) => {
-              const active = href === '/staff' ? path === href : path.startsWith(href);
-              return (
-                <Link
-                  key={href}
-                  href={href}
-                  title={collapsed ? name : undefined}
-                  className={cn(
-                    'flex items-center gap-2.5 rounded-full px-3 py-2 text-sm font-medium transition',
-                    active
-                      ? 'bg-[#EFF6FF] text-[#1D4ED8]'
-                      : 'text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]'
-                  )}
-                >
-                  <Icon size={17} aria-hidden="true" />
-                  {!collapsed && <span>{name}</span>}
-                </Link>
-              );
-            })}
-          </nav>
-          <div className="staff-sidebar-foot !border-t !border-[#E2E8F0] !mt-auto">
+          {renderStaffNav()}
+          <div className={cn('staff-sidebar-foot !border-t !border-[#E2E8F0] !mt-auto !pb-12', collapsed && 'flex flex-col items-center px-0')}>
             {!collapsed && (
               <Link href="/" className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#64748B] hover:text-[#2563EB]">
                 Patient site <ArrowUpRight size={13} />
@@ -256,28 +300,85 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
             )}
             <button
               type="button"
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
-              onClick={async () => {
-                await api('/auth/sign-out', { method: 'POST', body: {} });
-                router.push('/staff/sign-in');
-              }}
+              className={cn(
+                'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]',
+                collapsed && 'justify-center px-0'
+              )}
+              onClick={() => void signOutStaff()}
+              aria-label="Sign out"
             >
-              <LogOut size={15} />
+              <LogOut size={15} className="shrink-0" />
               {!collapsed && <span>Sign out</span>}
             </button>
           </div>
         </aside>
 
-        <div className="staff-main !bg-[#F4F6F8]">
+        {/* Mobile / tablet off-canvas drawer */}
+        {open && (
+          <div
+            className="no-print fixed inset-0 z-50 flex lg:hidden"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Staff navigation menu"
+          >
+            <div className="fixed inset-0 bg-[#0F172A]/40" onClick={() => setOpen(false)} aria-hidden="true" />
+            <div className="relative z-10 flex h-full w-[264px] max-w-[82vw] flex-col border-r border-[#E2E8F0] bg-white shadow-xl">
+              <div className="flex items-center justify-between border-b border-[#E2E8F0] px-4 py-3.5">
+                <Brand />
+                <button
+                  type="button"
+                  onClick={() => setOpen(false)}
+                  aria-label="Close staff menu"
+                  className="inline-flex h-9 w-9 items-center justify-center rounded-lg text-[#475569] hover:bg-[#F1F5F9]"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="mx-3 mt-3 rounded-xl border border-[#E2E8F0] bg-[#F8FAFC] px-3 py-2.5 text-xs">
+                <strong className="block font-semibold text-[#0F172A]">{clinic?.name || 'Veya Clinic'}</strong>
+                <span className="mt-0.5 block text-[11px] text-[#64748B]">
+                  {actor?.role ? `${actor.role[0].toUpperCase()}${actor.role.slice(1)} workspace` : 'Staff workspace'}
+                </span>
+              </div>
+              <div className="flex-1 overflow-y-auto">{renderStaffNav(() => setOpen(false))}</div>
+              <div className="border-t border-[#E2E8F0] p-4 pb-16">
+                <Link href="/" className="mb-2 flex items-center gap-1.5 text-xs font-medium text-[#64748B] hover:text-[#2563EB]">
+                  Patient site <ArrowUpRight size={13} />
+                </Link>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-xs font-medium text-[#475569] hover:bg-[#F1F5F9] hover:text-[#0F172A]"
+                  onClick={() => void signOutStaff()}
+                >
+                  <LogOut size={15} />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className={cn('staff-main !ml-0 flex-1 min-w-0 overflow-x-clip !bg-[#F4F6F8]', collapsed ? 'lg:!ml-[72px]' : 'lg:!ml-[236px]')}>
           <OfflineBanner />
           <header className="staff-topbar no-print !bg-white !border-b !border-[#E2E8F0]">
-            <div>
-              <span className="text-[11px] font-semibold uppercase tracking-[0.06em] text-[#64748B]">
-                {clinic?.name || 'Veya Clinic'}
-              </span>
-              <h2 className="text-base font-semibold text-[#0F172A]">{activeLabel}</h2>
+            <div className="flex min-w-0 items-center gap-2.5">
+              <button
+                type="button"
+                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#E2E8F0] bg-white text-[#0F172A] hover:bg-[#F8FAFC] lg:hidden"
+                aria-label="Open staff menu"
+                aria-expanded={open}
+                onClick={() => setOpen(true)}
+              >
+                <Menu size={18} />
+              </button>
+              <div className="min-w-0">
+                <span className="block truncate text-[11px] font-semibold uppercase tracking-[0.06em] text-[#64748B]">
+                  {clinic?.name || 'Veya Clinic'}
+                </span>
+                <h2 className="truncate text-base font-semibold text-[#0F172A]">{activeLabel}</h2>
+              </div>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
               {clinic?.demo && (
                 <span className="rounded-full bg-[#EFF6FF] px-2.5 py-1 text-[11px] font-semibold text-[#1D4ED8]">
                   Demo mode
@@ -286,14 +387,14 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
               {actor?.role === 'reception' && path !== '/staff' && path !== '/staff/appointments' && (
                 <Link
                   href="/staff/appointments/new"
-                  className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
+                  className="hidden h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8] sm:inline-flex"
                 >
                   <CalendarDays size={14} /> New booking
                 </Link>
               )}
             </div>
           </header>
-          <main className="staff-content">{children}</main>
+          <main className="staff-content min-w-0 w-full max-w-full overflow-x-hidden">{children}</main>
         </div>
       </div>
     );
@@ -400,7 +501,7 @@ export function CuraShell({ children }: { children: React.ReactNode }) {
             </div>
           </nav>
 
-          <div className="mt-auto border-t border-[#E2E8F0] p-4">
+          <div className="mt-auto border-t border-[#E2E8F0] p-4 pb-12">
             {verifiedPatient ? (
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2.5">

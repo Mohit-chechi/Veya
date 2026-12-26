@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none" role="img" aria-label="Veya">
+  <rect width="64" height="64" rx="16" fill="#0B1220"/>
+  <g transform="translate(8 8) scale(0.75)">
+    <path d="M10 13L32 51L54 13" stroke="#FFFFFF" stroke-width="7.6" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M25.24 19.97A9.4 9.4 0 0 1 38.76 19.97" stroke="#60A5FA" stroke-width="4.5" stroke-linecap="round"/>
+    <circle cx="32" cy="26.5" r="3.4" fill="#60A5FA"/>
+  </g>
+</svg>

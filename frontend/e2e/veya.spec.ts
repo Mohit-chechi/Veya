@@ -37,7 +37,7 @@ test.describe('Veya public surfaces (Reference A)', () => {
     }
 
     await page.goto('/body-guide', { waitUntil: 'networkidle' });
-    await expect(page.getByText(/Not a diagnosis/i)).toBeVisible();
+    await expect(page.getByText(/Not a diagnosis/i).first()).toBeVisible();
     await expect(page.getByRole('button', { name: 'Knee / leg', exact: true })).toBeVisible();
     expect(errors, `Console/page errors: ${errors.join('; ')}`).toEqual([]);
   });
@@ -51,10 +51,10 @@ test.describe('Veya patient OTP portal & V2 companion (Reference B)', () => {
     await page.getByLabel(/email/i).fill('patient.demo@example.com');
     await page.getByRole('button', { name: /send.*code/i }).click();
 
-    const demoCodeEl = page.locator('body');
-    await expect(demoCodeEl).toContainText(/\b\d{6}\b/, { timeout: 10_000 });
-    const bodyText = (await page.textContent('body')) || '';
-    const match = bodyText.match(/(?:code|OTP)[^\d]{0,20}(\d{6})/i) || bodyText.match(/\b(\d{6})\b/);
+    const demoCodeEl = page.locator('main');
+    await expect(demoCodeEl).toContainText(/Use code\s+\d{6}/i, { timeout: 10_000 });
+    const bodyText = (await demoCodeEl.textContent()) || '';
+    const match = bodyText.match(/Use code\s+(\d{6})/i);
     expect(match?.[1], 'Demo OTP code must be visible in dev mode').toBeTruthy();
 
     await page.getByLabel('Digit 1 of 6').fill(match![1]);

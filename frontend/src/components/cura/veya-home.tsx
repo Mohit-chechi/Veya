@@ -20,24 +20,13 @@ import {
 } from 'lucide-react';
 import { useClinic } from './provider';
 import { getDoctorPhoto } from './doctor-media';
+import { specialtyInfoFor } from './specialties';
 import {
   Accordion,
   AccordionContent,
   AccordionItem,
   AccordionTrigger,
 } from '@/components/ui/accordion';
-
-const SERVICE_IMAGES: Record<string, string> = {
-  'family medicine': '/images/service-family.jpg',
-  orthopaedics: '/images/service-ortho.jpg',
-  'internal medicine': '/images/service-medicine.jpg',
-};
-
-const SERVICE_SUMMARIES: Record<string, string> = {
-  'family medicine': 'First-visit consultations, everyday health questions, and ongoing family primary care.',
-  orthopaedics: 'Bone, joint, knee, shoulder, and movement consultations with clear next steps.',
-  'internal medicine': 'Adult consultations, ongoing condition reviews, and structured follow-up visits.',
-};
 
 export function VeyaHome() {
   const { clinic, error, refresh } = useClinic();
@@ -47,6 +36,8 @@ export function VeyaHome() {
 
   const doctors = clinic?.doctors.filter(d => d.active) ?? [];
   const specialties = [...new Set(doctors.map(d => d.specialty))];
+  const featuredSpecialties = specialties.slice(0, 6);
+  const featuredDoctors = doctors.slice(0, 6);
 
   function handleQuickBook(e: React.FormEvent) {
     e.preventDefault();
@@ -237,17 +228,17 @@ export function VeyaHome() {
               href="/services"
               className="inline-flex h-9 items-center gap-1.5 rounded-full border border-[#BFDBFE] bg-white px-4 text-xs font-semibold text-[#1D4ED8] transition hover:bg-[#EFF6FF]"
             >
-              View All <ArrowRight size={14} />
+              View All{specialties.length > 6 ? ` ${specialties.length}` : ''} <ArrowRight size={14} />
             </Link>
           </div>
 
-          {specialties.length > 0 ? (
+          {featuredSpecialties.length > 0 ? (
             <div className="mt-8 grid gap-5 md:grid-cols-2 lg:grid-cols-3">
-              {specialties.map((specialty, idx) => {
-                const key = specialty.toLowerCase();
-                const photo = SERVICE_IMAGES[key] || '/images/hero-voice.jpg';
+              {featuredSpecialties.map((specialty, idx) => {
+                const info = specialtyInfoFor(specialty);
+                const photo = info?.image || null;
                 const summary =
-                  SERVICE_SUMMARIES[key] || 'In-person clinic consultations with published fees and live scheduling.';
+                  info?.summary || 'In-person clinic consultations with published fees and live scheduling.';
                 const matchingDocs = doctors.filter(d => d.specialty === specialty);
                 const highlighted = idx === 1;
 
@@ -260,7 +251,7 @@ export function VeyaHome() {
                         : 'flex flex-col overflow-hidden rounded-[22px] border border-[#E2E8F0] bg-white shadow-[0_10px_30px_rgba(15,23,42,0.04)]'
                     }
                   >
-                    {!highlighted && (
+                    {!highlighted && photo && (
                       <div className="overflow-hidden border-b border-[#F1F5F9]">
                         <img
                           src={photo}
@@ -343,12 +334,12 @@ export function VeyaHome() {
             href="/doctors"
             className="inline-flex h-9 items-center gap-1.5 rounded-full bg-[#2563EB] px-4 text-xs font-semibold text-white transition hover:bg-[#1D4ED8]"
           >
-            All Doctors <ArrowRight size={14} />
+            All{doctors.length > 6 ? ` ${doctors.length}` : ''} Doctors <ArrowRight size={14} />
           </Link>
         </div>
 
         <div className="mt-8 grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-          {doctors.map(doctor => {
+          {featuredDoctors.map(doctor => {
             const photo = getDoctorPhoto(doctor);
             return (
               <article
@@ -363,23 +354,37 @@ export function VeyaHome() {
                       className="aspect-[4/3.6] w-full object-cover object-top"
                     />
                   ) : (
-                    <div className="flex aspect-[4/3.6] w-full items-center justify-center font-display text-3xl font-bold text-[#1D4ED8]">
-                      {doctor.initials}
+                    <div className="flex aspect-[4/3.6] w-full flex-col items-center justify-center gap-1.5 font-display text-3xl font-bold text-[#1D4ED8]">
+                      <span>{doctor.initials}</span>
+                      {doctor.demo && (
+                        <span className="rounded-full bg-white/80 px-2.5 py-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-[#475569]">
+                          Demo profile
+                        </span>
+                      )}
                     </div>
                   )}
                 </div>
 
                 <div className="flex flex-1 flex-col px-1.5 pt-4 pb-1">
-                  <span className="inline-flex w-fit rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
-                    {doctor.specialty}
-                  </span>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <span className="inline-flex w-fit rounded-full bg-[#EFF6FF] px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+                      {doctor.specialty}
+                    </span>
+                    {doctor.demo && (
+                      <span className="inline-flex w-fit rounded-full bg-[#F1F5F9] px-2 py-0.5 text-[10px] font-semibold text-[#475569]">
+                        Demo
+                      </span>
+                    )}
+                  </div>
                   <h3 className="mt-2.5 font-display text-lg font-bold text-[#0F172A]">
                     <Link href={`/doctors/${doctor.id}`} className="hover:text-[#2563EB]">
                       {doctor.name}
                     </Link>
                   </h3>
                   <p className="mt-1 text-xs text-[#64748B]">
-                    {doctor.qualifications} · {doctor.experience} yrs experience
+                    {doctor.demo && doctor.experience === 0
+                      ? `${doctor.qualifications} · Sample demo schedule`
+                      : `${doctor.qualifications} · ${doctor.experience} yrs experience`}
                   </p>
                   <p className="mt-2 text-xs font-medium text-[#475569] tabular-nums">
                     {doctor.languages.join(' · ')} · Consultation ₹{doctor.fees.consultation}

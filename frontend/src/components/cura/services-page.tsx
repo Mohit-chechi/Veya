@@ -3,27 +3,7 @@
 import Link from 'next/link';
 import { ArrowRight, AudioLines, Clock3, ShieldCheck, Stethoscope, Users } from 'lucide-react';
 import { ErrorBox, PageLoading, useClinic } from './provider';
-
-const SERVICE_IMAGES: Record<string, string> = {
-  'family medicine': '/images/service-family.jpg',
-  orthopaedics: '/images/service-ortho.jpg',
-  'internal medicine': '/images/service-medicine.jpg',
-};
-
-const SERVICE_DETAILS: Record<string, { overview: string; items: string[] }> = {
-  'family medicine': {
-    overview: 'Primary outpatient care for first visits, general health questions, and ongoing family consultations.',
-    items: ['New general consultations', 'Preventive health check-ins', 'Ongoing follow-up visits'],
-  },
-  orthopaedics: {
-    overview: 'Outpatient consultations focused on bones, joints, movement, and musculoskeletal concerns.',
-    items: ['Knee and shoulder consultations', 'Back, neck, and joint concerns', 'Post-visit movement follow-ups'],
-  },
-  'internal medicine': {
-    overview: 'Adult outpatient consultations covering everyday illness, chronic condition reviews, and follow-ups.',
-    items: ['Adult first consultations', 'Long-term condition reviews', 'Structured follow-up appointments'],
-  },
-};
+import { specialtyInfoFor } from './specialties';
 
 export function ServicesPage() {
   const { clinic, loading, error, refresh } = useClinic();
@@ -81,10 +61,10 @@ export function ServicesPage() {
         ) : (
           <div className="grid gap-6 lg:grid-cols-3">
             {specialties.map(specialty => {
-              const key = specialty.toLowerCase();
-              const photo = SERVICE_IMAGES[key] || '/images/hero-voice.jpg';
-              const detail = SERVICE_DETAILS[key];
+              const detail = specialtyInfoFor(specialty);
+              const photo = detail?.image || null;
               const docs = activeDoctors.filter(d => d.specialty === specialty);
+              const isDemoDept = docs.every(d => d.demo);
               const minConsult = Math.min(...docs.map(d => d.fees.consultation));
               const minFollowUp = Math.min(...docs.map(d => d.fees.follow_up));
               const consultDur = docs[0].durations.consultation;
@@ -95,18 +75,33 @@ export function ServicesPage() {
                   key={specialty}
                   className="flex flex-col overflow-hidden rounded-[24px] border border-[#E2E8F0] bg-white shadow-[0_10px_30px_rgba(15,23,42,0.05)]"
                 >
-                  <div className="overflow-hidden border-b border-[#F1F5F9]">
-                    <img
-                      src={photo}
-                      alt={`${specialty} consultation (representative photo)`}
-                      className="h-52 w-full object-cover object-top"
-                    />
-                  </div>
+                  {photo ? (
+                    <div className="overflow-hidden border-b border-[#F1F5F9]">
+                      <img
+                        src={photo}
+                        alt={`${specialty} consultation (representative photo)`}
+                        className="h-52 w-full object-cover object-top"
+                      />
+                    </div>
+                  ) : (
+                    <div className="veya-ice-panel flex h-36 items-center justify-between border-b border-[#DBEAFE] px-6">
+                      <span className="inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-white text-[#2563EB] shadow-xs">
+                        <Stethoscope size={22} />
+                      </span>
+                      {isDemoDept && (
+                        <span className="rounded-full border border-[#BFDBFE] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#1D4ED8]">
+                          Demo department
+                        </span>
+                      )}
+                    </div>
+                  )}
                   <div className="flex flex-1 flex-col p-6">
-                    <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
-                      <Stethoscope size={19} />
-                    </span>
-                    <h2 className="mt-4 font-display text-xl font-bold text-[#0F172A]">
+                    {photo && (
+                      <span className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#EFF6FF] text-[#2563EB]">
+                        <Stethoscope size={19} />
+                      </span>
+                    )}
+                    <h2 className={photo ? 'mt-4 font-display text-xl font-bold text-[#0F172A]' : 'font-display text-xl font-bold text-[#0F172A]'}>
                       {specialty}
                     </h2>
                     <p className="mt-2 text-sm leading-relaxed text-[#475569]">
